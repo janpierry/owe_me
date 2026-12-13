@@ -26,11 +26,23 @@ import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/set_owe_record/info_review/set_owe_record_info_review_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/set_payment_record/info_review/set_payment_record_info_review_bloc.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/presentation/pages/debtor_page.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
@@ -41,7 +53,6 @@ import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_moneta
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
-import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
@@ -64,6 +75,18 @@ class MockEditMonetaryRecordAndUpdateDebtor extends Mock
 
 class MockLoadDebtorRecurringOweRecords extends Mock
     implements LoadDebtorRecurringOweRecords {}
+
+class MockLoadDebtorFavoriteDebts extends Mock
+    implements LoadDebtorFavoriteDebts {}
+
+class MockLoadDebtorFavoriteCredits extends Mock
+    implements LoadDebtorFavoriteCredits {}
+
+class MockAddFavoriteDescription extends Mock
+    implements AddFavoriteDescription {}
+
+class MockRemoveFavoriteDescription extends Mock
+    implements RemoveFavoriteDescription {}
 
 void main() {
   final getIt = GetIt.instance;
@@ -89,6 +112,7 @@ void main() {
   late bool storedDebtorDeleted;
   // Stands in for the debtor's records in the database.
   late List<MonetaryRecord> storedRecords;
+  late MockAddMonetaryRecordAndUpdateDebtor addMonetaryRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editMonetaryRecord;
   late MockRemoveMonetaryRecordAndUpdateDebtor removeMonetaryRecord;
 
@@ -132,6 +156,20 @@ void main() {
     when(() => loadHistory(any()))
         .thenAnswer((_) async => Right(storedRecords));
 
+    // Saving a record moves the stored balance, as the use cases do.
+    addMonetaryRecord = MockAddMonetaryRecordAndUpdateDebtor();
+    when(
+      () => addMonetaryRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      storedDebtor = storedDebtor.withMonetaryRecordAdded(record).asRight();
+      return Right(storedDebtor);
+    });
+
     editMonetaryRecord = MockEditMonetaryRecordAndUpdateDebtor();
     when(
       () => editMonetaryRecord(
@@ -139,7 +177,21 @@ void main() {
         oldMonetaryRecord: any(named: 'oldMonetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer((_) async => Right(storedDebtor));
+    ).thenAnswer((invocation) async {
+      storedDebtor = storedDebtor
+          .withMonetaryRecordEdited(
+            newRecord:
+                invocation.namedArguments[#newMonetaryRecord] as MonetaryRecord,
+            oldRecord:
+                invocation.namedArguments[#oldMonetaryRecord] as MonetaryRecord,
+          )
+          .asRight();
+      return Right(storedDebtor);
+    });
+
+    final loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
+    when(() => loadFavoriteDebts(any()))
+        .thenAnswer((_) async => const Right([]));
 
     removeMonetaryRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     when(
@@ -182,11 +234,28 @@ void main() {
           loadDebtorRecurringOweRecords: loadRecurrences,
         ),
       )
-      ..registerFactory<SetOweRecordInfoReviewBloc>(
-        () => SetOweRecordInfoReviewBloc(
-          addMonetaryRecordAndUpdateDebtor:
-              MockAddMonetaryRecordAndUpdateDebtor(),
+      ..registerFactoryParam<
+        RecordDescriptionStepBloc,
+        RecordDescriptionStepSetup,
+        void
+      >(
+        (setup, _) => RecordDescriptionStepBloc(
+          setup: setup,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
+          addFavoriteDescription: MockAddFavoriteDescription(),
+          removeFavoriteDescription: MockRemoveFavoriteDescription(),
+        ),
+      )
+      ..registerFactoryParam<RecordReviewStepBloc, RecordReviewStepSetup, void>(
+        (setup, _) => RecordReviewStepBloc(
+          setup: setup,
+          addMonetaryRecordAndUpdateDebtor: addMonetaryRecord,
           editMonetaryRecordAndUpdateDebtor: editMonetaryRecord,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
+          addFavoriteDescription: MockAddFavoriteDescription(),
+          removeFavoriteDescription: MockRemoveFavoriteDescription(),
         ),
       )
       ..registerFactory<SetPaymentRecordInfoReviewBloc>(
@@ -203,7 +272,12 @@ void main() {
   /// Starts the app on Home and opens Ana's page, the way the user gets there.
   Future<void> openAnasPage(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(theme: OweMeTheme.light, home: const HomeContainer()),
+      MaterialApp(
+        theme: OweMeTheme.light,
+        home: const HomeContainer(),
+        // As in the app: Home reloads when the user comes back to it.
+        navigatorObservers: [appRouteObserver],
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ana'));
@@ -229,6 +303,16 @@ void main() {
 
   String currency(int cents) =>
       MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+  /// The amount on Ana's balance card.
+  Finder balance(int cents) => find.descendant(
+    of: find.byType(PersonBalanceCard),
+    matching: find.text(currency(cents), findRichText: true),
+  );
+
+  /// Ana's balance on her Home row.
+  Finder homeBalance(int cents) =>
+      find.text(currency(cents), findRichText: true);
 
   group('Editing the person', () {
     /// Taps the pencil in the app bar, which opens the "Editar pessoa" sheet.
@@ -325,45 +409,45 @@ void main() {
   });
 
   group('Editing a debt', () {
-    setUp(() => storedRecords = [lunchDebt]);
+    setUp(() {
+      storedRecords = [lunchDebt];
+      // R\$ 25,00 of lunch and R\$ 10,00 before it.
+      storedDebtor = storedDebtor
+          .copyWith(totalDebt: const Money(cents: 3500))
+          .asRight();
+    });
 
     testWidgets(
-      'opens on the review with the record, and changing only the date saves '
-      'the record with only the date changed',
+      'tapping the row opens it on the review to edit, and "Ontem" saves the '
+      'record with only the date changed, back on the page',
       (tester) async {
         await openAnasPage(tester);
 
         await openRecord(tester, 'Almoço');
 
-        expect(find.text('Confira as Informações'), findsOneWidget);
-        expect(find.text('Ana tem este débito com você'), findsOneWidget);
-        expect(find.text('Valor: ${currency(2500)}'), findsOneWidget);
-        expect(find.text('Descrição: Almoço'), findsOneWidget);
-        expect(find.text('Data: 10/01/2025'), findsOneWidget);
-
-        await tester.tap(pencilOfRow('Data: 10/01/2025'));
-        await tester.pumpAndSettle();
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        expect(find.text('Editar anotação'), findsOneWidget);
+        expect(find.text('Salvar'), findsOneWidget);
+        final valueRow = find.byType(RecordReviewValueRow);
+        expect(
+          find.descendant(of: valueRow, matching: find.text('Me deve')),
+          findsOneWidget,
+        );
         expect(
           find.descendant(
-            of: find.byType(OweMeDatePicker),
-            matching: find.text('10/01/2025'),
+            of: valueRow,
+            matching: find.text(currency(2500), findRichText: true),
           ),
           findsOneWidget,
         );
-        await tester.tap(find.byType(OweMeDatePicker));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('15'));
-        await tester.tap(find.text('OK'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar alterações'));
-        await tester.pumpAndSettle();
+        expect(
+          tester.widget<RecordDateChips>(find.byType(RecordDateChips)).selected,
+          RecordDateOption.other,
+        );
 
-        expect(find.text('Confira as Informações'), findsOneWidget);
-        expect(find.text('Valor: ${currency(2500)}'), findsOneWidget);
-        expect(find.text('Descrição: Almoço'), findsOneWidget);
-        expect(find.text('Data: 15/01/2025'), findsOneWidget);
-
-        await tester.tap(find.text('Salvar alterações'));
+        await tester.tap(find.text('Ontem'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Salvar'));
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -376,33 +460,32 @@ void main() {
             recordDebtor: any(named: 'recordDebtor'),
           ),
         ).captured.single;
-        expect(
-          savedRecord,
-          lunchDebt.copyWith(date: DateTime(2025, 1, 15)).asRight(),
+        final yesterday = RecordDateOption.dayBefore(
+          RecordDateOption.dayOf(DateTime.now()),
         );
+        expect(savedRecord, lunchDebt.copyWith(date: yesterday).asRight());
 
-        // Same landing as before: the debtor page on top of a fresh Home.
-        expect(find.text('Débito atualizado com sucesso.'), findsOneWidget);
+        expect(find.byType(RecordReviewStepPage), findsNothing);
         expect(find.byType(DebtorPage), findsOneWidget);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.byType(HomePage), findsOneWidget);
+        expect(
+          find.text('Anotação salva: Almoço, ${currency(2500)}'),
+          findsOneWidget,
+        );
       },
     );
 
     testWidgets(
-      'the amount pencil opens the first step with Ana fixed, and the new '
-      'amount comes back to the review',
+      'the person row opens the first step with Ana fixed, the new amount '
+      'comes back to the review, and saving updates the page and Home',
       (tester) async {
         await openAnasPage(tester);
         await openRecord(tester, 'Almoço');
 
-        await tester.tap(pencilOfRow('Valor: ${currency(2500)}'));
+        await tester.tap(find.byType(RecordReviewValueRow));
         await tester.pumpAndSettle();
 
         expect(find.text('Editar anotação'), findsOneWidget);
         expect(find.text('Quem te deve?'), findsOneWidget);
-        expect(find.text('Ana'), findsOneWidget);
         expect(find.text('Nova pessoa'), findsNothing);
         await tester.enterText(
           find.descendant(
@@ -414,12 +497,16 @@ void main() {
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Confira as Informações'), findsOneWidget);
-        expect(find.text('Valor: ${currency(3200)}'), findsOneWidget);
-        expect(find.text('Descrição: Almoço'), findsOneWidget);
-        expect(find.text('Data: 10/01/2025'), findsOneWidget);
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(RecordReviewValueRow),
+            matching: find.text(currency(3200), findRichText: true),
+          ),
+          findsOneWidget,
+        );
 
-        await tester.tap(find.text('Salvar alterações'));
+        await tester.tap(find.text('Salvar'));
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -440,31 +527,32 @@ void main() {
               )
               .asRight(),
         );
+
+        // R\$ 35,00 − R\$ 25,00 + R\$ 32,00.
+        expect(find.byType(DebtorPage), findsOneWidget);
+        expect(balance(4200), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(HomePage), findsOneWidget);
+        expect(homeBalance(4200), findsWidgets);
       },
     );
 
     testWidgets(
-      'going back from the review without saving returns to the debtor page '
+      'going back from the review without saving returns to the person page '
       'and saves nothing',
       (tester) async {
         await openAnasPage(tester);
         await openRecord(tester, 'Almoço');
-
-        // Edit a field first, so the review was replaced once on the way.
-        await tester.tap(pencilOfRow('Data: 10/01/2025'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byType(OweMeDatePicker));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('15'));
-        await tester.tap(find.text('OK'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar alterações'));
+        await tester.tap(find.text('Ontem'));
         await tester.pumpAndSettle();
 
-        await tester.pageBack();
+        await tester.tap(find.byTooltip('Voltar'));
         await tester.pumpAndSettle();
 
         expect(find.byType(DebtorPage), findsOneWidget);
+        expect(balance(3500), findsOneWidget);
         verifyNever(
           () => editMonetaryRecord(
             newMonetaryRecord: any(named: 'newMonetaryRecord'),
@@ -754,5 +842,43 @@ void main() {
       expect(state.kind, RecordKind.theyOweMe);
       expect(state.selectedDebtor, storedDebtor);
     });
+
+    testWidgets(
+      'saving comes back to Ana\'s page with the confirmation and her new '
+      'balance, and Home shows it too',
+      (tester) async {
+        await openAnasPage(tester);
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(RecordAmountField),
+            matching: find.byType(TextField),
+          ),
+          '3200',
+        );
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(RecordReviewStepPage), findsNothing);
+        expect(find.byType(DebtorPage), findsOneWidget);
+        expect(
+          find.text('Anotado: ${currency(3200)} para Ana'),
+          findsOneWidget,
+        );
+        // R\$ 10,00 + R\$ 32,00.
+        expect(balance(4200), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(HomePage), findsOneWidget);
+        expect(homeBalance(4200), findsWidgets);
+      },
+    );
   });
 }

@@ -6,7 +6,6 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
-import 'package:owe_me/src/core/presentation/extensions/string_extensions.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
@@ -17,6 +16,8 @@ import 'package:owe_me/src/domain/validation/rules/description_rules.dart';
 import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
+import 'package:owe_me/src/presentation/models/record_flow/favorite_search.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
 import 'package:owe_me/src/presentation/models/validatable_field_state/validatable_field_states.dart';
 

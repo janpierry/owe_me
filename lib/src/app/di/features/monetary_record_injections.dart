@@ -8,8 +8,9 @@ import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/set_owe_record/info_review/set_owe_record_info_review_bloc.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/blocs/set_payment_record/info_review/set_payment_record_info_review_bloc.dart';
 
@@ -23,10 +24,17 @@ void initMonetaryRecordInjections() {
     ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
       (setup, _) => RecordValueStepBloc(setup: setup, loadDebtors: inj()),
     )
-    ..registerFactory<SetOweRecordInfoReviewBloc>(
-      () => SetOweRecordInfoReviewBloc(
+    // The review starts from the record of the steps before it, or from the
+    // saved record being edited: `inj<RecordReviewStepBloc>(param1: …)`.
+    ..registerFactoryParam<RecordReviewStepBloc, RecordReviewStepSetup, void>(
+      (setup, _) => RecordReviewStepBloc(
+        setup: setup,
         addMonetaryRecordAndUpdateDebtor: inj(),
         editMonetaryRecordAndUpdateDebtor: inj(),
+        loadDebtorFavoriteDebts: inj(),
+        loadDebtorFavoriteCredits: inj(),
+        addFavoriteDescription: inj(),
+        removeFavoriteDescription: inj(),
       ),
     )
     ..registerFactory<SetPaymentRecordInfoReviewBloc>(

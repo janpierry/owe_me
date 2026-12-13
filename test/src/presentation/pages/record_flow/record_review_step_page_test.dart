@@ -1,0 +1,593 @@
+import 'dart:async';
+
+import 'package:dartz/dartz.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/app/bootstrap.dart';
+import 'package:owe_me/src/core/error/failures/failures.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
+import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
+import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/favorite_description.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
+import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
+import 'package:owe_me/src/presentation/models/enums/record_step.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+
+class MockAddMonetaryRecordAndUpdateDebtor extends Mock
+    implements AddMonetaryRecordAndUpdateDebtor {}
+
+class MockEditMonetaryRecordAndUpdateDebtor extends Mock
+    implements EditMonetaryRecordAndUpdateDebtor {}
+
+class MockLoadDebtorFavoriteDebts extends Mock
+    implements LoadDebtorFavoriteDebts {}
+
+class MockLoadDebtorFavoriteCredits extends Mock
+    implements LoadDebtorFavoriteCredits {}
+
+class MockAddFavoriteDescription extends Mock
+    implements AddFavoriteDescription {}
+
+class MockRemoveFavoriteDescription extends Mock
+    implements RemoveFavoriteDescription {}
+
+class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class FakeFavoriteDescription extends Fake implements FavoriteDescription {}
+
+class FakeAddFavoriteDescriptionParams extends Fake
+    implements AddFavoriteDescriptionParams {}
+
+void main() {
+  final getIt = GetIt.instance;
+  const screen = Size(390, 844);
+  // "Hoje" in these tests: Sunday, 13 December 2026.
+  final now = DateTime(2026, 12, 13, 14, 30);
+
+  final ana = Debtor.create(
+    id: 1,
+    nickname: 'Ana Paula',
+    totalDebt: const Money(cents: 9500),
+  ).asRight();
+  final updatedAna = ana
+      .copyWith(totalDebt: const Money(cents: 12700))
+      .asRight();
+  final almoco = FavoriteDescription.create(
+    id: 1,
+    description: 'Almoço',
+    favoriteType: OweType.debt,
+  ).asRight();
+
+  // A saved debt the person page opens to edit (`EditarRegistro`).
+  final cinema = OweRecord.create(
+    id: 7,
+    amount: RecordAmount.create(const Money(cents: 4500)).asRight(),
+    description: 'Cinema',
+    date: DateTime(2026, 12, 2, 20),
+    oweType: OweType.debt,
+  ).asRight();
+
+  late MockAddMonetaryRecordAndUpdateDebtor addRecord;
+  late MockEditMonetaryRecordAndUpdateDebtor editRecord;
+  late MockLoadDebtorFavoriteDebts loadFavoriteDebts;
+  late MockLoadDebtorFavoriteCredits loadFavoriteCredits;
+  late MockAddFavoriteDescription addFavorite;
+  late MockRemoveFavoriteDescription removeFavorite;
+  late List<RecordFlowResult> saved;
+
+  setUpAll(() async {
+    // The chip of a picked day is written in pt-BR, as the app does.
+    await initializeIntlLocale();
+    registerFallbackValue(ana);
+    registerFallbackValue(cinema);
+    registerFallbackValue(FakeFavoriteDescription());
+    registerFallbackValue(FakeAddFavoriteDescriptionParams());
+  });
+
+  setUp(() {
+    addRecord = MockAddMonetaryRecordAndUpdateDebtor();
+    editRecord = MockEditMonetaryRecordAndUpdateDebtor();
+    loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
+    loadFavoriteCredits = MockLoadDebtorFavoriteCredits();
+    addFavorite = MockAddFavoriteDescription();
+    removeFavorite = MockRemoveFavoriteDescription();
+    saved = [];
+    when(() => loadFavoriteDebts(any()))
+        .thenAnswer((_) async => Right([almoco]));
+    when(() => loadFavoriteCredits(any()))
+        .thenAnswer((_) async => const Right([]));
+    when(() => removeFavorite(any()))
+        .thenAnswer((_) async => const Right(null));
+    when(
+      () => addRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer((_) async => Right(updatedAna));
+
+    // The first two steps, which the card's rows open.
+    final loadDebtors = MockLoadDebtors();
+    when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
+    getIt
+      ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
+        (setup, _) =>
+            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+      )
+      ..registerFactoryParam<
+        RecordDescriptionStepBloc,
+        RecordDescriptionStepSetup,
+        void
+      >(
+        (setup, _) => RecordDescriptionStepBloc(
+          setup: setup,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: loadFavoriteCredits,
+          addFavoriteDescription: addFavorite,
+          removeFavoriteDescription: removeFavorite,
+        ),
+      );
+  });
+
+  tearDown(() => getIt.reset());
+
+  OweRecordDraft draft({
+    int cents = 3200,
+    String? description = 'Almoço',
+    OweType oweType = OweType.debt,
+  }) => OweRecordDraft(
+    amount: Money(cents: cents),
+    description: description,
+    oweType: oweType,
+  );
+
+  Future<void> pumpStep(
+    WidgetTester tester, {
+    Debtor? debtor,
+    OweRecordDraft? recordDraft,
+    OweRecord? recordToEdit,
+  }) async {
+    tester.view
+      ..physicalSize = screen
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final setup = RecordReviewStepSetup(
+      debtor: debtor ?? ana,
+      draft: recordDraft ?? draft(),
+      recordToEdit: recordToEdit,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OweMeTheme.light,
+        // The app's own locale, for the date picker.
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('pt', 'BR')],
+        locale: const Locale('pt', 'BR'),
+        home: BlocProvider(
+          create: (_) => RecordReviewStepBloc(
+            setup: setup,
+            addMonetaryRecordAndUpdateDebtor: addRecord,
+            editMonetaryRecordAndUpdateDebtor: editRecord,
+            loadDebtorFavoriteDebts: loadFavoriteDebts,
+            loadDebtorFavoriteCredits: loadFavoriteCredits,
+            addFavoriteDescription: addFavorite,
+            removeFavoriteDescription: removeFavorite,
+            now: () => now,
+          )..add(const RecordReviewStepFavoritesRequested()),
+          child: RecordReviewStepPage(
+            onSaved: (context, result) => saved.add(result),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  String currency(int cents) =>
+      MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+  /// The text of a [MoneyText], whose "R$" is a span of its own.
+  Finder amount(int cents) => find.text(currency(cents), findRichText: true);
+
+  RecordDateOption selectedDate(WidgetTester tester) =>
+      tester.widget<RecordDateChips>(find.byType(RecordDateChips)).selected;
+
+  FilledButton footerButton(WidgetTester tester) => tester.widget<FilledButton>(
+    find.descendant(
+      of: find.byType(RecordFlowFooter),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    ),
+  );
+
+  group('the header', () {
+    testWidgets('a new record: "Nova anotação", a back arrow and step 3 of 3, '
+        '"Confira"', (tester) async {
+      await pumpStep(tester);
+
+      expect(find.text('Nova anotação'), findsOneWidget);
+      expect(find.byTooltip('Voltar'), findsOneWidget);
+      final stepper = tester.widget<RecordStepper>(find.byType(RecordStepper));
+      expect(stepper.current, RecordStep.review);
+      expect(stepper.steps, hasLength(3));
+      expect(find.text('Anotar'), findsOneWidget);
+    });
+
+    testWidgets('editing: "Editar anotação" over the nickname, no indicator, '
+        'and "Salvar" (EditarRegistro)', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      expect(find.text('Editar anotação'), findsOneWidget);
+      expect(find.byType(RecordStepper), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Ana Paula'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Salvar'), findsOneWidget);
+      expect(find.text('Anotar'), findsNothing);
+    });
+  });
+
+  group('the card', () {
+    testWidgets('shows the person, type and amount, the description, and '
+        '"Quando" on "Hoje" (AnotarResumo)', (tester) async {
+      await pumpStep(tester);
+
+      final valueRow = find.byType(RecordReviewValueRow);
+      expect(
+        find.descendant(of: valueRow, matching: find.text('Ana Paula')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: valueRow, matching: find.text('Me deve')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: valueRow, matching: amount(3200)),
+        findsOneWidget,
+      );
+      final descriptionRow = find.byType(RecordReviewDescriptionRow);
+      expect(
+        find.descendant(of: descriptionRow, matching: find.text('Descrição')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: descriptionRow, matching: find.text('Almoço')),
+        findsOneWidget,
+      );
+      expect(find.text('Quando'), findsOneWidget);
+      expect(find.text('Hoje'), findsOneWidget);
+      expect(find.text('Ontem'), findsOneWidget);
+      expect(find.text('Outra data'), findsOneWidget);
+      expect(selectedDate(tester), RecordDateOption.today);
+      // No "Repetir" yet (#68).
+      expect(find.text('Repetir'), findsNothing);
+    });
+
+    testWidgets('with no description, reads "Sem descrição" and has no star', (
+      tester,
+    ) async {
+      await pumpStep(tester, recordDraft: draft(description: null));
+
+      expect(find.text('Sem descrição'), findsOneWidget);
+      expect(find.byTooltip('Salvar como favorita'), findsNothing);
+      expect(find.byTooltip('Tirar das favoritas'), findsNothing);
+    });
+
+    testWidgets('the person row goes back to the first step, filled in, and '
+        'brings the new amount back to this review', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.byType(RecordReviewValueRow));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordValueStepPage), findsOneWidget);
+      expect(find.text('Quem te deve?'), findsOneWidget);
+      final amountField = find.descendant(
+        of: find.byType(RecordAmountField),
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(amountField).controller!.text, '32,00');
+
+      await tester.enterText(amountField, '5000');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordValueStepPage), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(RecordReviewValueRow),
+          matching: amount(5000),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Almoço'), findsOneWidget);
+      // R$ 95,00 + R$ 50,00.
+      expect(amount(14500), findsOneWidget);
+    });
+
+    testWidgets('the description row goes back to the second step, filled '
+        'in, and brings the new description back to this review', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Almoço'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
+      final field = find.descendant(
+        of: find.byType(RecordDescriptionField),
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(field).controller!.text, 'Almoço');
+
+      await tester.enterText(field, 'Cinema');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordDescriptionStepPage), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(RecordReviewDescriptionRow),
+          matching: find.text('Cinema'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'leaving a step without continuing keeps the review as it was',
+      (tester) async {
+        await pumpStep(tester);
+        await tester.tap(find.text('Ontem'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Almoço'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Voltar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Almoço'), findsOneWidget);
+        expect(selectedDate(tester), RecordDateOption.yesterday);
+      },
+    );
+
+    testWidgets('the star is filled for a favorite, and takes it out with '
+        '"Desfazer"', (tester) async {
+      when(() => addFavorite(any())).thenAnswer((_) async => Right(almoco));
+      await pumpStep(tester);
+
+      await tester.tap(find.byTooltip('Tirar das favoritas'));
+      await tester.pumpAndSettle();
+
+      verify(() => removeFavorite(almoco)).called(1);
+      expect(find.text('“Almoço” saiu das favoritas'), findsOneWidget);
+      expect(find.byTooltip('Salvar como favorita'), findsOneWidget);
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      verify(() => addFavorite(any())).called(1);
+      expect(find.byTooltip('Tirar das favoritas'), findsOneWidget);
+    });
+  });
+
+  group('"Quando"', () {
+    testWidgets('"Ontem" turns on, and "Hoje" back', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Ontem'));
+      await tester.pumpAndSettle();
+      expect(selectedDate(tester), RecordDateOption.yesterday);
+
+      await tester.tap(find.text('Hoje'));
+      await tester.pumpAndSettle();
+      expect(selectedDate(tester), RecordDateOption.today);
+    });
+
+    testWidgets('"Outra data" opens the date picker in pt-BR, up to today, '
+        'and the picked day shows on the chip', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Outra data'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Selecione a data'), findsOneWidget);
+      expect(find.text('Cancelar'), findsOneWidget);
+      final calendar = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(calendar.lastDate, DateTime(2026, 12, 13));
+
+      await tester.tap(find.text('10'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(selectedDate(tester), RecordDateOption.other);
+      expect(find.text('Qui, 10 de dez.'), findsOneWidget);
+      expect(find.text('Outra data'), findsNothing);
+    });
+
+    testWidgets('cancelling the picker keeps the date', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Outra data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(selectedDate(tester), RecordDateOption.today);
+    });
+
+    testWidgets('a saved record opens on its own day', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      expect(find.text('Qua, 2 de dez.'), findsOneWidget);
+    });
+  });
+
+  group('the balance panel', () {
+    testWidgets('"Saldo com Ana Paula": now and after, with their phrases', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      expect(find.text('Saldo com Ana Paula'), findsOneWidget);
+      expect(find.text('Agora'), findsOneWidget);
+      expect(find.text('Depois'), findsOneWidget);
+      expect(amount(9500), findsOneWidget);
+      expect(amount(12700), findsOneWidget);
+      expect(find.text('te deve'), findsNWidgets(2));
+    });
+
+    testWidgets('"Eu devo" can cross to "você deve"', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: draft(cents: 10000, oweType: OweType.credit),
+      );
+
+      expect(find.text('te deve'), findsOneWidget);
+      expect(find.text('você deve'), findsOneWidget);
+      expect(amount(500), findsOneWidget);
+    });
+
+    testWidgets('a zero balance reads "Quites, ninguém deve nada"', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        recordDraft: draft(cents: 9500, oweType: OweType.credit),
+      );
+
+      expect(find.text('Quites'), findsOneWidget);
+      expect(find.text('ninguém deve nada'), findsOneWidget);
+    });
+  });
+
+  group('"Anotar"', () {
+    testWidgets('saves and hands what was saved to the caller', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      expect(saved, hasLength(1));
+      expect(saved.single.debtor, updatedAna);
+      expect(saved.single.wasEdited, isFalse);
+    });
+
+    testWidgets('is off while saving', (tester) async {
+      final saving = Completer<Either<Failure, Debtor>>();
+      when(
+        () => addRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) => saving.future);
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pump();
+
+      expect(footerButton(tester).onPressed, isNull);
+
+      saving.complete(Right(updatedAna));
+      await tester.pumpAndSettle();
+      expect(saved, hasLength(1));
+    });
+
+    testWidgets('a failed save says so and lets the user try again', (
+      tester,
+    ) async {
+      when(
+        () => addRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => const Left(DefaultFailure()));
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Não foi possível anotar.'), findsOneWidget);
+      expect(saved, isEmpty);
+      expect(footerButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('"Salvar" saves an edit over the record', (tester) async {
+      when(
+        () => editRecord(
+          newMonetaryRecord: any(named: 'newMonetaryRecord'),
+          oldMonetaryRecord: any(named: 'oldMonetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => Right(ana));
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => editRecord(
+          newMonetaryRecord: cinema,
+          oldMonetaryRecord: cinema,
+          recordDebtor: ana,
+        ),
+      ).called(1);
+      expect(saved.single.wasEdited, isTrue);
+    });
+  });
+}

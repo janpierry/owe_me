@@ -12,6 +12,7 @@ import 'package:owe_me/src/presentation/widgets/home_page/home_body.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_empty_state.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_error_state.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
+import 'package:owe_me/src/presentation/widgets/shared/route_return_listener.dart';
 
 /// The Home: who owes you and whom you owe at a glance, with "Anotar" in the
 /// thumb zone (`docs/design/proposta.md` §3.1 and §5, "Home").
@@ -32,7 +33,8 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  void _retry(BuildContext context) {
+  /// Loads the people again: "Tentar de novo", or back on Home.
+  void _reload(BuildContext context) {
     context.read<HomeDebtorsBloc>().add(HomeLoadDebtorsRequested());
   }
 
@@ -45,45 +47,50 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<HomeDebtorsBloc, HomeDebtorsState>(
-      builder: (context, state) {
-        return Scaffold(
-          appBar: AppBar(
-            centerTitle: false,
-            titleSpacing: OweMeSpacing.screenMargin,
-            title: Text(
-              'OweMe',
-              style: OweMeTextStyles.marca.copyWith(
-                color: context.neutralColors.tinta,
+    // Back on Home, a balance may have changed: the record flow saved one, or
+    // a person's page did.
+    return RouteReturnListener(
+      onReturn: () => _reload(context),
+      child: BlocBuilder<HomeDebtorsBloc, HomeDebtorsState>(
+        builder: (context, state) {
+          return Scaffold(
+            appBar: AppBar(
+              centerTitle: false,
+              titleSpacing: OweMeSpacing.screenMargin,
+              title: Text(
+                'OweMe',
+                style: OweMeTextStyles.marca.copyWith(
+                  color: context.neutralColors.tinta,
+                ),
               ),
             ),
-          ),
-          body: switch (state) {
-            HomeDebtorsLoaded(debtors: []) => HomeEmptyState(
-              onAddPerson: () => _addPerson(context),
-            ),
-            HomeDebtorsLoaded(:final debtors, :final summary) => HomeBody(
-              summary: summary,
-              people: debtors,
-              onAddPerson: () => _addPerson(context),
-              onPersonTap: (person) => _openPerson(context, person),
-            ),
-            HomeDebtorsError() => HomeErrorState(
-              onRetry: () => _retry(context),
-            ),
-            HomeDebtorsInitial() || HomeDebtorsLoading() => const Center(
-              child: CircularProgressIndicator(),
-            ),
-          },
-          // A record saved from here comes back to a new Home with its
-          // confirmation snackbar. The theme's snackbars float, and a floating
-          // snackbar sits above this button (`HomeConfirmado`).
-          floatingActionButton: _showsNewRecordButton(state)
-              ? NewRecordFab(onPressed: () => RecordFlow.start(context))
-              : null,
-          floatingActionButtonLocation: NewRecordFab.location,
-        );
-      },
+            body: switch (state) {
+              HomeDebtorsLoaded(debtors: []) => HomeEmptyState(
+                onAddPerson: () => _addPerson(context),
+              ),
+              HomeDebtorsLoaded(:final debtors, :final summary) => HomeBody(
+                summary: summary,
+                people: debtors,
+                onAddPerson: () => _addPerson(context),
+                onPersonTap: (person) => _openPerson(context, person),
+              ),
+              HomeDebtorsError() => HomeErrorState(
+                onRetry: () => _reload(context),
+              ),
+              HomeDebtorsInitial() || HomeDebtorsLoading() => const Center(
+                child: CircularProgressIndicator(),
+              ),
+            },
+            // A record saved from here comes back to Home with its
+            // confirmation snackbar. The theme's snackbars float, and a floating
+            // snackbar sits above this button (`HomeConfirmado`).
+            floatingActionButton: _showsNewRecordButton(state)
+                ? NewRecordFab(onPressed: () => RecordFlow.start(context))
+                : null,
+            floatingActionButtonLocation: NewRecordFab.location,
+          );
+        },
+      ),
     );
   }
 }

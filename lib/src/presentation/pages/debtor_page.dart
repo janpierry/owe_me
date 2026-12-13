@@ -6,9 +6,7 @@ import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/containers/debtor_container.dart';
 import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_info_review_container.dart';
 import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_info_review_container.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
 import 'package:owe_me/src/presentation/models/edit_person_result.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
@@ -48,25 +46,57 @@ class DebtorPage extends StatelessWidget {
     }
   }
 
-  /// Opens the review of [record], prefilled, to edit it: the user changes
-  /// only what they need through its pencils, then saves. The redesigned
-  /// edit (#61) replaces this review.
-  void _editRecord(BuildContext context, Debtor person, MonetaryRecord record) {
-    final page = switch (record) {
-      PaymentRecord() => SetPaymentRecordInfoReviewContainer(
-        paymentRecordDraft: PaymentRecordDraft.fromEntity(record),
-        recordDebtor: person,
-        paymentRecordToEdit: record,
-        fromDebtorPage: true,
-      ),
-      OweRecord() => SetOweRecordInfoReviewContainer(
-        oweRecordDraft: OweRecordDraft.fromEntity(record),
-        recordDebtor: person,
-        oweRecordToEdit: record,
-        fromDebtorPage: true,
-      ),
-    };
-    Navigator.of(context).push(MaterialPageRoute(builder: (context) => page));
+  /// Opens the record flow with [person] chosen. A record saved for them
+  /// comes back here and refreshes the page; one saved for someone else
+  /// leaves it as it was.
+  Future<void> _newRecord(BuildContext context, Debtor person) async {
+    final bloc = context.read<DebtorBloc>();
+    final result = await RecordFlow.start(
+      context,
+      debtor: person,
+      fromDebtorPage: true,
+    );
+    if (result == null || result.debtor.id != person.id) return;
+    _refresh(bloc, result.debtor);
+  }
+
+  /// Opens [record] on the review, filled in, to edit it (`EditarRegistro`):
+  /// the user changes only what they need, then saves, and comes back here
+  /// with the new balance. A payment keeps its own review until #60.
+  Future<void> _editRecord(
+    BuildContext context,
+    Debtor person,
+    MonetaryRecord record,
+  ) async {
+    switch (record) {
+      case OweRecord():
+        final bloc = context.read<DebtorBloc>();
+        final result = await RecordFlow.editOweRecord(
+          context,
+          record: record,
+          debtor: person,
+        );
+        if (result == null) return;
+        _refresh(bloc, result.debtor);
+      case PaymentRecord():
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => SetPaymentRecordInfoReviewContainer(
+              paymentRecordDraft: PaymentRecordDraft.fromEntity(record),
+              recordDebtor: person,
+              paymentRecordToEdit: record,
+              fromDebtorPage: true,
+            ),
+          ),
+        );
+    }
+  }
+
+  /// Shows [person]'s new balance and reloads their history. Home reloads on
+  /// its own when the user goes back to it.
+  void _refresh(DebtorBloc bloc, Debtor person) {
+    if (bloc.isClosed) return;
+    bloc.add(DebtorPageInitialized(debtor: person));
   }
 
   /// Asks before removing [record]. Until #61 brings "Desfazer", removing is
@@ -125,8 +155,7 @@ class DebtorPage extends StatelessWidget {
           return DebtorBody(
             debtor: person,
             onEditPersonPressed: () => _editPerson(context, person),
-            onNewRecordPressed: () =>
-                RecordFlow.start(context, debtor: person, fromDebtorPage: true),
+            onNewRecordPressed: () => _newRecord(context, person),
             onRecordTap: (record) => _editRecord(context, person, record),
             onRecordLongPress: (record) =>
                 _confirmRecordRemoval(context, record),

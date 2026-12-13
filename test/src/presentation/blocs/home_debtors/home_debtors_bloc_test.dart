@@ -83,6 +83,25 @@ void main() {
         expect(state.debtors, [ana]);
       },
     );
+
+    test('When loading again with the people listed (back on Home), it keeps '
+        'them on screen until the new ones arrive', () async {
+      await load([ana]);
+      final updatedAna = person(1, 'Ana', cents: 3200);
+      when(() => loadDebtors()).thenAnswer((_) async => Right([updatedAna]));
+
+      final states = <HomeDebtorsState>[];
+      final subscription = bloc.stream.listen(states.add);
+      bloc.add(HomeLoadDebtorsRequested());
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      expect(states, [
+        isA<HomeDebtorsLoaded>().having((state) => state.debtors, 'debtors', [
+          updatedAna,
+        ]),
+      ]);
+    });
   });
 
   group('the totals', () {
