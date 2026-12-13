@@ -78,6 +78,46 @@ void main() {
         expect(palette.contra, isNot(palette.perigo));
       });
 
+      test('styles the system bars so their icons read on the mode', () {
+        final style = theme.appBarTheme.systemOverlayStyle!;
+        // Dark icons on the light paper, light icons on the dark one.
+        final icons = name == 'light' ? Brightness.dark : Brightness.light;
+
+        expect(style.statusBarColor, const Color(0x00000000));
+        expect(style.statusBarIconBrightness, icons);
+        // iOS takes the bar's own brightness: a light bar has dark text.
+        expect(style.statusBarBrightness, theme.brightness);
+        expect(style.systemNavigationBarColor, palette.papel);
+        expect(style.systemNavigationBarIconBrightness, icons);
+      });
+
+      test('marks today in the date picker with the accent text color', () {
+        final picker = theme.datePickerTheme;
+
+        expect(picker.todayForegroundColor!.resolve({}), palette.acentoTexto);
+        expect(
+          picker.todayForegroundColor!.resolve({WidgetState.selected}),
+          palette.noAcento,
+        );
+        expect(picker.todayBorder!.color, palette.acentoTexto);
+      });
+
+      test('colors a focused field label with the accent text color', () {
+        final fields = theme.inputDecorationTheme;
+
+        for (final style in [fields.labelStyle, fields.floatingLabelStyle]) {
+          Color? colorWhen(Set<WidgetState> states) =>
+              WidgetStateProperty.resolveAs(style, states)!.color;
+
+          expect(colorWhen({}), palette.tinta2);
+          expect(colorWhen({WidgetState.focused}), palette.acentoTexto);
+          expect(
+            colorWhen({WidgetState.focused, WidgetState.error}),
+            palette.perigo,
+          );
+        }
+      });
+
       test('sets Inter and the typography tokens in the text theme', () {
         final text = theme.textTheme;
         expect(text.bodyMedium!.fontFamily, 'Inter');

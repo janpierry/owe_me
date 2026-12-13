@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/money_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
@@ -87,6 +88,7 @@ abstract final class OweMeTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         titleTextStyle: OweMeTextStyles.tituloTela.copyWith(color: p.tinta),
+        systemOverlayStyle: _systemBars(p, brightness),
       ),
       cardTheme: CardThemeData(
         color: p.superficie,
@@ -101,6 +103,10 @@ abstract final class OweMeTheme {
         filled: true,
         fillColor: p.superficie,
         hintStyle: _fieldText.copyWith(color: p.placeholder),
+        // Material colors a focused label with `primary`, which is too dark
+        // to read on the dark surfaces.
+        labelStyle: _fieldLabel(p),
+        floatingLabelStyle: _fieldLabel(p),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 15,
           vertical: 15,
@@ -183,6 +189,16 @@ abstract final class OweMeTheme {
           ),
         ),
       ),
+      // The picker marks today with `primary` by default, too dark to read on
+      // the dark surfaces.
+      datePickerTheme: DatePickerThemeData(
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? p.noAcento
+              : p.acentoTexto,
+        ),
+        todayBorder: BorderSide(color: p.acentoTexto),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.superficie,
         surfaceTintColor: const Color(0x00000000),
@@ -224,6 +240,47 @@ abstract final class OweMeTheme {
     labelMedium: OweMeTextStyles.rotulo,
     labelSmall: OweMeTextStyles.legenda,
   );
+
+  /// The status and navigation bars over [OweMePalette.papel]: their icons
+  /// are dark in light mode and light in dark mode.
+  ///
+  /// The app bars take it from the theme; `App` also sets it on the whole
+  /// app, for screens without one and for the navigation bar at the bottom.
+  /// The navigation bar's color only shows before Android 15, which draws
+  /// the app behind it.
+  static SystemUiOverlayStyle _systemBars(
+    OweMePalette p,
+    Brightness brightness,
+  ) {
+    final icons = brightness == Brightness.light
+        ? Brightness.dark
+        : Brightness.light;
+    return SystemUiOverlayStyle(
+      statusBarColor: const Color(0x00000000),
+      statusBarIconBrightness: icons,
+      // iOS reads the bar's own brightness: a light bar has dark text.
+      statusBarBrightness: brightness,
+      systemNavigationBarColor: p.papel,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
+
+  /// A field's label: [OweMePalette.tinta2], [OweMePalette.acentoTexto] when
+  /// focused and [OweMePalette.perigo] on error. Only the date picker's typed
+  /// input has one.
+  static TextStyle _fieldLabel(OweMePalette p) {
+    return WidgetStateTextStyle.resolveWith((states) {
+      final Color color;
+      if (states.contains(WidgetState.error)) {
+        color = p.perigo;
+      } else if (states.contains(WidgetState.focused)) {
+        color = p.acentoTexto;
+      } else {
+        color = p.tinta2;
+      }
+      return TextStyle(color: color);
+    });
+  }
 
   static OutlineInputBorder _fieldBorder(Color color, double width) {
     return OutlineInputBorder(

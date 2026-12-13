@@ -1,9 +1,15 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/app/app.dart';
+import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/money_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
@@ -71,6 +77,79 @@ void main() {
       expect(find.text('Cancelar'), findsOneWidget);
       expect(find.text('Select date'), findsNothing);
       expect(find.text('Cancel'), findsNothing);
+    });
+  });
+
+  group('Theme', () {
+    /// Sets the system's light or dark mode for one test.
+    void setSystemBrightness(WidgetTester tester, Brightness brightness) {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    }
+
+    testWidgets('follows the system, with a light and a dark theme', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.system);
+      expect(app.theme, same(OweMeTheme.light));
+      expect(app.darkTheme, same(OweMeTheme.dark));
+    });
+
+    testWidgets('uses the dark tokens when the system is dark', (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(tester);
+
+      final home = tester.element(find.byType(HomePage));
+      expect(Theme.of(home).brightness, Brightness.dark);
+      expect(home.neutralColors.papel, OweMePalette.dark.papel);
+      expect(home.moneyColors.aFavor, OweMePalette.dark.aFavor);
+      expect(home.accentColors.acentoTexto, OweMePalette.dark.acentoTexto);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor ??
+            Theme.of(home).scaffoldBackgroundColor,
+        OweMePalette.dark.papel,
+      );
+    });
+
+    for (final (brightness, icons) in [
+      (Brightness.light, Brightness.dark),
+      (Brightness.dark, Brightness.light),
+    ]) {
+      testWidgets(
+        'in ${brightness.name} mode, the status and navigation bars get '
+        '${icons.name} icons',
+        (tester) async {
+          setSystemBrightness(tester, brightness);
+          await pumpApp(tester);
+
+          final style = SystemChrome.latestStyle!;
+          expect(style.statusBarIconBrightness, icons);
+          expect(style.systemNavigationBarIconBrightness, icons);
+        },
+      );
+    }
+
+    testWidgets('the style covers the whole app, not only the app bars', (
+      tester,
+    ) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(tester);
+
+      // The outermost region spans every screen, so a screen without an app
+      // bar (and the navigation bar, at the bottom) gets the style too.
+      final outermost = tester
+          .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
+            find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          )
+          .first;
+      expect(outermost.value, OweMeTheme.dark.appBarTheme.systemOverlayStyle);
+      expect(
+        tester.getRect(find.byWidget(outermost)),
+        Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio,
+      );
     });
   });
 
