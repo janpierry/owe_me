@@ -7,12 +7,14 @@ import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/validation/failures/nickname_validation_failures.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
@@ -26,6 +28,9 @@ class MockLoadDebtors extends Mock implements LoadDebtors {}
 
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
+
+class MockLoadDebtorRecurringOweRecords extends Mock
+    implements LoadDebtorRecurringOweRecords {}
 
 void main() {
   final anaPaula = Debtor.create(
@@ -43,9 +48,16 @@ void main() {
     oweType: OweType.debt,
   ).asRight();
 
+  RecurringOweRecord streaming() => RecurringOweRecord.startingWith(
+    firstRecord: lunch(1),
+    debtorId: 1,
+    occurrences: null,
+  ).asRight();
+
   late MockEditDebtor editDebtor;
   late MockRemoveDebtor removeDebtor;
   late MockLoadDebtorMonetaryRecordHistory loadHistory;
+  late MockLoadDebtorRecurringOweRecords loadRecurrences;
   late EditPersonBloc bloc;
   late List<EditPersonState> states;
   late StreamSubscription<EditPersonState> subscription;
@@ -58,12 +70,17 @@ void main() {
     editDebtor = MockEditDebtor();
     removeDebtor = MockRemoveDebtor();
     loadHistory = MockLoadDebtorMonetaryRecordHistory();
+    loadRecurrences = MockLoadDebtorRecurringOweRecords();
     final loadDebtors = MockLoadDebtors();
 
     when(() => loadDebtors()).thenAnswer((_) async => Right([anaPaula, bia]));
     when(() => loadHistory(anaPaula)).thenAnswer(
       (_) async =>
           Right<Failure, List<MonetaryRecord>>([lunch(7), lunch(8), lunch(9)]),
+    );
+    when(() => loadRecurrences(anaPaula)).thenAnswer(
+      (_) async =>
+          Right<Failure, List<RecurringOweRecord>>([streaming(), streaming()]),
     );
     // Saves the rename, unless another person has the nickname.
     when(() => editDebtor(debtor: any(named: 'debtor')))
@@ -85,6 +102,7 @@ void main() {
       removeDebtor: removeDebtor,
       loadDebtors: loadDebtors,
       loadDebtorMonetaryRecordHistory: loadHistory,
+      loadDebtorRecurringOweRecords: loadRecurrences,
     );
     states = [];
     subscription = bloc.stream.listen(states.add);
@@ -127,6 +145,28 @@ void main() {
 
       expect(bloc.state.recordCount, 3);
     });
+
+    test(
+      'counts the person recurrences, active and ended, for the delete warning',
+      () async {
+        await start();
+
+        expect(bloc.state.recurrenceCount, 2);
+      },
+    );
+
+    test(
+      'leaves the recurrence count unknown when they can not be loaded',
+      () async {
+        when(() => loadRecurrences(anaPaula))
+            .thenAnswer((_) async => const Left(DefaultFailure('disk error')));
+
+        await start();
+
+        expect(bloc.state.recurrenceCount, isNull);
+        expect(bloc.state.recordCount, 3);
+      },
+    );
 
     test(
       'leaves the count unknown when the records can not be loaded',

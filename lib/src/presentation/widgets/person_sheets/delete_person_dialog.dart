@@ -7,18 +7,22 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/person_deletion_copy.dart';
 
 /// The confirmation before deleting a person (`ExcluirPessoa`): it says how
-/// many records and which balance go away with them. Closes with true when
-/// the user taps "Excluir".
+/// many records and recurrences, and which balance, go away with them.
+/// Closes with true when the user taps "Excluir".
 class DeletePersonDialog extends StatelessWidget {
   final Debtor person;
 
   /// See [PersonDeletionCopy]: null while the records are being counted.
   final int? recordCount;
 
+  /// See [PersonDeletionCopy]: null while the recurrences are being counted.
+  final int? recurrenceCount;
+
   const DeletePersonDialog({
     super.key,
     required this.person,
     required this.recordCount,
+    required this.recurrenceCount,
   });
 
   @override
@@ -64,6 +68,7 @@ class DeletePersonDialog extends StatelessWidget {
       content: Text(
         PersonDeletionCopy.dialogMessage(
           recordCount: recordCount,
+          recurrenceCount: recurrenceCount,
           balance: person.totalDebt,
         ),
         textAlign: TextAlign.center,

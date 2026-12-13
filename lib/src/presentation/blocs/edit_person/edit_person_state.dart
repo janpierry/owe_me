@@ -35,6 +35,10 @@ class EditPersonState extends Equatable {
   /// while loading, or if they couldn't be counted.
   final int? recordCount;
 
+  /// How many recurrences, active and ended, go away with the person. Null
+  /// while loading, or if they couldn't be counted.
+  final int? recurrenceCount;
+
   /// The other person who already has the typed nickname, after saving was
   /// refused as a duplicate (#44). Null otherwise.
   final Debtor? nicknameTakenBy;
@@ -46,6 +50,7 @@ class EditPersonState extends Equatable {
     required this.nickname,
     this.status = EditPersonStatus.editing,
     this.recordCount,
+    this.recurrenceCount,
     this.nicknameTakenBy,
     this.savedPerson,
   });
@@ -58,6 +63,7 @@ class EditPersonState extends Equatable {
     ValidatableNicknameState? nickname,
     EditPersonStatus? status,
     int? recordCount,
+    int? recurrenceCount,
     Debtor? nicknameTakenBy,
     bool removeNicknameTakenBy = false,
     Debtor? savedPerson,
@@ -66,6 +72,7 @@ class EditPersonState extends Equatable {
       nickname: nickname ?? this.nickname,
       status: status ?? this.status,
       recordCount: recordCount ?? this.recordCount,
+      recurrenceCount: recurrenceCount ?? this.recurrenceCount,
       nicknameTakenBy: removeNicknameTakenBy
           ? null
           : (nicknameTakenBy ?? this.nicknameTakenBy),
@@ -78,6 +85,7 @@ class EditPersonState extends Equatable {
     nickname,
     status,
     recordCount,
+    recurrenceCount,
     nicknameTakenBy,
     savedPerson,
   ];

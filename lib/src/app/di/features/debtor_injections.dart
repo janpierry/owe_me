@@ -34,6 +34,7 @@ void initDebtorInjections() {
         removeDebtor: inj(),
         loadDebtors: inj(),
         loadDebtorMonetaryRecordHistory: inj(),
+        loadDebtorRecurringOweRecords: inj(),
       ),
     );
 

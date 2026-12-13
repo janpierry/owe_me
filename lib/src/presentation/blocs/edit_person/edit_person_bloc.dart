@@ -10,6 +10,7 @@ import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/validation/rules/nickname_rules.dart';
 import 'package:owe_me/src/presentation/models/validatable_field_state/validatable_field_states.dart';
 
@@ -18,12 +19,14 @@ part 'edit_person_state.dart';
 
 /// Drives the "Editar pessoa" sheet (`EditarPessoa`, `ExcluirPessoa`): renames
 /// the person with the same validation and duplicate check as "Nova pessoa",
-/// counts their records for the delete warning, and deletes them.
+/// counts their records and recurrences for the delete warning, and deletes
+/// them.
 class EditPersonBloc extends Bloc<EditPersonEvent, EditPersonState> {
   final EditDebtor _editDebtorUseCase;
   final RemoveDebtor _removeDebtorUseCase;
   final LoadDebtors _loadDebtorsUseCase;
   final LoadDebtorMonetaryRecordHistory _loadHistoryUseCase;
+  final LoadDebtorRecurringOweRecords _loadRecurrencesUseCase;
   late Debtor _person;
 
   EditPersonBloc({
@@ -31,10 +34,12 @@ class EditPersonBloc extends Bloc<EditPersonEvent, EditPersonState> {
     required RemoveDebtor removeDebtor,
     required LoadDebtors loadDebtors,
     required LoadDebtorMonetaryRecordHistory loadDebtorMonetaryRecordHistory,
+    required LoadDebtorRecurringOweRecords loadDebtorRecurringOweRecords,
   }) : _editDebtorUseCase = editDebtor,
        _removeDebtorUseCase = removeDebtor,
        _loadDebtorsUseCase = loadDebtors,
        _loadHistoryUseCase = loadDebtorMonetaryRecordHistory,
+       _loadRecurrencesUseCase = loadDebtorRecurringOweRecords,
        super(const EditPersonState.initial()) {
     on<EditPersonStarted>(_onStarted);
     on<EditPersonNicknameChanged>(_onNicknameChanged);
@@ -54,11 +59,15 @@ class EditPersonBloc extends Bloc<EditPersonEvent, EditPersonState> {
       ),
     );
 
+    // Without a count the warning names that kind in general, so a failure
+    // here doesn't block anything.
     final history = await _loadHistoryUseCase(_person);
-    // Without the count the warning speaks of the records in general, so a
-    // failure here doesn't block anything.
     if (history.isRight()) {
       emit(state.copyWith(recordCount: history.asRight().length));
+    }
+    final recurrences = await _loadRecurrencesUseCase(_person);
+    if (recurrences.isRight()) {
+      emit(state.copyWith(recurrenceCount: recurrences.asRight().length));
     }
   }
 

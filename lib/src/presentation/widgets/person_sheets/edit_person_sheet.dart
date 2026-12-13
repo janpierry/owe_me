@@ -62,6 +62,7 @@ class _EditPersonSheetState extends State<EditPersonSheet> {
       builder: (_) => DeletePersonDialog(
         person: widget.person,
         recordCount: bloc.state.recordCount,
+        recurrenceCount: bloc.state.recurrenceCount,
       ),
     );
     if (confirmed == true) {
@@ -81,6 +82,7 @@ class _EditPersonSheetState extends State<EditPersonSheet> {
         final bloc = context.read<EditPersonBloc>();
         final note = PersonDeletionCopy.sheetNote(
           recordCount: state.recordCount,
+          recurrenceCount: state.recurrenceCount,
           balance: widget.person.totalDebt,
         );
 
