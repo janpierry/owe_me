@@ -11,10 +11,6 @@ abstract class DebtorPageState extends DebtorState {
   const DebtorPageState();
 }
 
-final class DebtorPageInitial extends DebtorPageState {
-  const DebtorPageInitial();
-}
-
 final class DebtorPageLoading extends DebtorPageState {
   const DebtorPageLoading();
 }

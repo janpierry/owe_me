@@ -17,9 +17,8 @@ abstract final class OweMeRadii {
   /// Sheets and dialogs.
   static const double sheet = 28;
 
-  /// Chips, buttons and avatars: fully rounded ends. For a shape, prefer
-  /// `StadiumBorder` or `CircleBorder`.
-  static const double pill = 999;
+  // Chips, buttons and avatars have fully rounded ends: `StadiumBorder` or
+  // `CircleBorder`, with no radius to set.
 
   static const BorderRadius fieldBorder = BorderRadius.all(
     Radius.circular(field),
