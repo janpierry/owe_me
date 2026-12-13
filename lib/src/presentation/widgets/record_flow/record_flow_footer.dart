@@ -16,12 +16,18 @@ class RecordFlowFooter extends StatelessWidget {
   static const double height = 1 + 16 + OweMeSizes.bottomActionButton + 16;
 
   final String label;
-  final VoidCallback onPressed;
+
+  /// Drawn before [label], as the ✓ of "Anotar" (`AnotarResumo`).
+  final IconData? icon;
+
+  /// Null turns the button off, as while saving.
+  final VoidCallback? onPressed;
 
   const RecordFlowFooter({
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon,
   });
 
   @override
@@ -36,7 +42,13 @@ class RecordFlowFooter extends StatelessWidget {
         child: SizedBox(
           width: double.infinity,
           height: OweMeSizes.bottomActionButton,
-          child: FilledButton(onPressed: onPressed, child: Text(label)),
+          child: icon == null
+              ? FilledButton(onPressed: onPressed, child: Text(label))
+              : FilledButton.icon(
+                  onPressed: onPressed,
+                  icon: Icon(icon, size: 20),
+                  label: Text(label),
+                ),
         ),
       ),
     );

@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_balance_preview_panel.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
+
+/// The record flow's review, top to bottom: the card with the person, type
+/// and amount, the description and "Quando", then the balance before and
+/// after (`AnotarResumo`, `EditarRegistro`).
+///
+/// It scrolls when the text is large. Leaving the step to change a field is
+/// the page's job, through [onValueTap], [onDescriptionTap] and
+/// [onOtherDatePressed].
+class RecordReviewStepBody extends StatelessWidget {
+  final RecordReviewStepState state;
+  final VoidCallback onValueTap;
+  final VoidCallback onDescriptionTap;
+  final VoidCallback onOtherDatePressed;
+
+  const RecordReviewStepBody({
+    super.key,
+    required this.state,
+    required this.onValueTap,
+    required this.onDescriptionTap,
+    required this.onOtherDatePressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bloc = context.read<RecordReviewStepBloc>();
+    final debtor = state.debtor;
+    final preview = state.balancePreview;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        OweMeSpacing.screenMargin,
+        OweMeSpacing.s12,
+        OweMeSpacing.screenMargin,
+        OweMeSpacing.s16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RecordSummaryCard(
+            sections: [
+              RecordReviewValueRow(
+                nickname: debtor.nickname,
+                kind: state.kind,
+                amount: state.setup.draft.amount ?? Money.zero,
+                onTap: onValueTap,
+              ),
+              RecordReviewDescriptionRow(
+                description: state.description,
+                isFavorite: state.isFavorite,
+                onTap: onDescriptionTap,
+                onStarPressed: state.showsStar
+                    ? () => bloc.add(const RecordReviewStepStarPressed())
+                    : null,
+              ),
+              RecordDateChips(
+                selected: state.dateOption,
+                date: state.date,
+                today: state.today,
+                onSelected: (option) => bloc.add(
+                  RecordReviewStepDateOptionSelected(option: option),
+                ),
+                onOtherDatePressed: onOtherDatePressed,
+              ),
+            ],
+          ),
+          if (preview != null) ...[
+            const SizedBox(height: OweMeSpacing.s20),
+            RecordBalancePreviewPanel(
+              nickname: debtor.nickname,
+              preview: preview,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

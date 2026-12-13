@@ -1,0 +1,326 @@
+import 'dart:async';
+
+import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:dartz/dartz.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/core/error/failures/failures.dart';
+import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/favorite_description.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/presentation/models/enums/form_status.dart';
+import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
+import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/balance_preview.dart';
+import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
+import 'package:owe_me/src/presentation/models/record_flow/favorite_search.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+
+part 'record_review_step_event.dart';
+part 'record_review_step_state.dart';
+
+/// The record flow's third step, "Confira": the whole record at once, its
+/// date, and what it does to the person's balance, before saving
+/// (`docs/design/proposta.md` §3.4 and §5, "Passo 3", artboard
+/// `AnotarResumo`).
+///
+/// The same step edits a saved debt or credit (`EditarRegistro`). The person,
+/// type and amount, and the description, are changed in the first two steps;
+/// the page opens them and reports back here. Where the step leads once
+/// saved is up to its caller (`RecordFlow`).
+class RecordReviewStepBloc
+    extends Bloc<RecordReviewStepEvent, RecordReviewStepState> {
+  final AddMonetaryRecordAndUpdateDebtor
+  _addMonetaryRecordAndUpdateDebtorUseCase;
+  final EditMonetaryRecordAndUpdateDebtor
+  _editMonetaryRecordAndUpdateDebtorUseCase;
+  final LoadDebtorFavoriteDebts _loadDebtorFavoriteDebtsUseCase;
+  final LoadDebtorFavoriteCredits _loadDebtorFavoriteCreditsUseCase;
+  final AddFavoriteDescription _addFavoriteDescriptionUseCase;
+  final RemoveFavoriteDescription _removeFavoriteDescriptionUseCase;
+
+  /// The clock for "Hoje" and "Ontem", replaced in tests.
+  final DateTime Function() _now;
+
+  RecordReviewStepBloc({
+    required RecordReviewStepSetup setup,
+    required AddMonetaryRecordAndUpdateDebtor addMonetaryRecordAndUpdateDebtor,
+    required EditMonetaryRecordAndUpdateDebtor
+    editMonetaryRecordAndUpdateDebtor,
+    required LoadDebtorFavoriteDebts loadDebtorFavoriteDebts,
+    required LoadDebtorFavoriteCredits loadDebtorFavoriteCredits,
+    required AddFavoriteDescription addFavoriteDescription,
+    required RemoveFavoriteDescription removeFavoriteDescription,
+    DateTime Function() now = DateTime.now,
+  }) : _addMonetaryRecordAndUpdateDebtorUseCase =
+           addMonetaryRecordAndUpdateDebtor,
+       _editMonetaryRecordAndUpdateDebtorUseCase =
+           editMonetaryRecordAndUpdateDebtor,
+       _loadDebtorFavoriteDebtsUseCase = loadDebtorFavoriteDebts,
+       _loadDebtorFavoriteCreditsUseCase = loadDebtorFavoriteCredits,
+       _addFavoriteDescriptionUseCase = addFavoriteDescription,
+       _removeFavoriteDescriptionUseCase = removeFavoriteDescription,
+       _now = now,
+       super(RecordReviewStepState.initial(setup, now: now())) {
+    // A newer request, after the person or type changed, replaces the one in
+    // flight, so stale favorites never land.
+    on<RecordReviewStepFavoritesRequested>(
+      _loadFavorites,
+      transformer: restartable(),
+    );
+    on<RecordReviewStepDateOptionSelected>(_selectDateOption);
+    on<RecordReviewStepDatePicked>(_pickDate);
+    on<RecordReviewStepValueChanged>(_changeValue);
+    on<RecordReviewStepDescriptionChanged>(_changeDescription);
+    // A second tap while the first is saving would save the text twice.
+    on<RecordReviewStepStarPressed>(_toggleStar, transformer: droppable());
+    on<RecordReviewStepUndoRequested>(_undo, transformer: droppable());
+    // A double tap on "Anotar" saves once (#23).
+    on<RecordReviewStepSaveRequested>(_save, transformer: droppable());
+  }
+
+  OweType get _oweType => state.setup.draft.oweType;
+
+  FutureOr<void> _loadFavorites(
+    RecordReviewStepFavoritesRequested event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    final debtor = state.debtor;
+    final response = await switch (_oweType) {
+      OweType.debt => _loadDebtorFavoriteDebtsUseCase(debtor),
+      OweType.credit => _loadDebtorFavoriteCreditsUseCase(debtor),
+    };
+    response.fold(
+      (failure) => emit(state.copyWith(favoritesStatus: FormStatus.error)),
+      (favorites) => emit(
+        state.copyWith(
+          favorites: favorites,
+          favoritesStatus: FormStatus.success,
+        ),
+      ),
+    );
+  }
+
+  void _selectDateOption(
+    RecordReviewStepDateOptionSelected event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    final now = _now();
+    final today = RecordDateOption.dayOf(now);
+    final day = switch (event.option) {
+      RecordDateOption.today => today,
+      RecordDateOption.yesterday => RecordDateOption.dayBefore(today),
+      // Comes from the picker, as a [RecordReviewStepDatePicked].
+      RecordDateOption.other => null,
+    };
+    if (day != null) _setDay(day, now: now, emit: emit);
+  }
+
+  void _pickDate(
+    RecordReviewStepDatePicked event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    final now = _now();
+    final day = RecordDateOption.dayOf(event.date);
+    // The picker already stops at today; this guards the rule itself.
+    if (day.isAfter(RecordDateOption.dayOf(now))) return;
+    _setDay(day, now: now, emit: emit);
+  }
+
+  /// Moves the record to [day]. Today takes the current time; another day
+  /// starts at midnight. The day it is already on keeps its time, so
+  /// tapping the chip that is on changes nothing.
+  void _setDay(
+    DateTime day, {
+    required DateTime now,
+    required Emitter<RecordReviewStepState> emit,
+  }) {
+    final today = RecordDateOption.dayOf(now);
+    final keepsDay = RecordDateOption.dayOf(state.date) == day;
+    emit(
+      state.copyWith(
+        today: today,
+        date: keepsDay ? state.date : (day == today ? now : day),
+      ),
+    );
+  }
+
+  void _changeValue(
+    RecordReviewStepValueChanged event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    final result = event.result;
+    // The first step keeps a review on debts and credits; a payment can't
+    // come back here.
+    final oweType = result.kind.oweType;
+    if (oweType == null) return;
+
+    final setup = state.setup;
+    emit(
+      state.copyWith(
+        setup: setup.copyWith(
+          debtor: result.debtor,
+          draft: setup.draft.copyWith(amount: result.amount, oweType: oweType),
+        ),
+      ),
+    );
+    // The favorites are the person's, of this type.
+    add(const RecordReviewStepFavoritesRequested());
+  }
+
+  void _changeDescription(
+    RecordReviewStepDescriptionChanged event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    final description = event.description?.trim();
+    final draft = state.setup.draft;
+    emit(
+      state.copyWith(
+        setup: state.setup.copyWith(
+          draft: description == null || description.isEmpty
+              // copyWith(description: null) would keep the previous one.
+              ? draft.copyWith(removeDescription: true)
+              : draft.copyWith(description: description),
+        ),
+      ),
+    );
+    // The description step can save and remove favorites.
+    add(const RecordReviewStepFavoritesRequested());
+  }
+
+  FutureOr<void> _toggleStar(
+    RecordReviewStepStarPressed event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    final description = state.description;
+    if (!state.showsStar || description == null) return;
+
+    final match = state.matchingFavorite;
+    if (match != null) {
+      await _remove(match, emit, announce: true);
+      return;
+    }
+    final saved = await _saveFavorite(description);
+    if (saved == null) return _emitError(FavoriteChangeError.save, emit);
+    emit(
+      state.copyWith(
+        favorites: [...state.favorites, saved],
+        favoriteChange: FavoriteSaved(saved),
+      ),
+    );
+    emit(state.copyWith(clearFavoriteChange: true));
+  }
+
+  /// The saved favorite, with its id; null if it could not be saved.
+  Future<FavoriteDescription?> _saveFavorite(String description) async {
+    final favorite = FavoriteDescription.create(
+      description: description,
+      favoriteType: _oweType,
+    );
+    return favorite.fold((failure) async => null, (favorite) async {
+      final response = await _addFavoriteDescriptionUseCase(
+        AddFavoriteDescriptionParams(
+          debtor: state.debtor,
+          favoriteDescription: favorite,
+        ),
+      );
+      return response.fold((failure) => null, (saved) => saved);
+    });
+  }
+
+  /// Removes [favorite] and, when [announce], offers to undo it.
+  Future<void> _remove(
+    FavoriteDescription favorite,
+    Emitter<RecordReviewStepState> emit, {
+    required bool announce,
+  }) async {
+    final response = await _removeFavoriteDescriptionUseCase(favorite);
+    if (response.isLeft()) return _emitError(FavoriteChangeError.remove, emit);
+
+    final index = state.favorites.indexOf(favorite);
+    emit(
+      state.copyWith(
+        favorites: [
+          for (final other in state.favorites)
+            if (other != favorite) other,
+        ],
+        favoriteChange: announce
+            ? FavoriteRemoved(favorite, index: index < 0 ? 0 : index)
+            : null,
+      ),
+    );
+    if (announce) emit(state.copyWith(clearFavoriteChange: true));
+  }
+
+  FutureOr<void> _undo(
+    RecordReviewStepUndoRequested event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    switch (event.change) {
+      case FavoriteSaved(:final favorite):
+        await _remove(favorite, emit, announce: false);
+      case FavoriteRemoved(:final favorite, :final index):
+        final saved = await _saveFavorite(favorite.description);
+        if (saved == null) return _emitError(FavoriteChangeError.save, emit);
+        final favorites = [...state.favorites]
+          ..insert(index.clamp(0, state.favorites.length), saved);
+        emit(state.copyWith(favorites: favorites));
+    }
+  }
+
+  void _emitError(
+    FavoriteChangeError error,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    emit(state.copyWith(favoriteChangeError: error));
+    emit(state.copyWith(clearFavoriteChangeError: true));
+  }
+
+  FutureOr<void> _save(
+    RecordReviewStepSaveRequested event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    if (state.isSaving) return;
+    emit(state.copyWith(saveStatus: FormStatus.loading));
+
+    final record = state.record.fold((failure) => null, (record) => record);
+    if (record == null) {
+      emit(state.copyWith(saveStatus: FormStatus.error));
+      return;
+    }
+
+    final recordToEdit = state.setup.recordToEdit;
+    final response = recordToEdit == null
+        ? await _addMonetaryRecordAndUpdateDebtorUseCase(
+            monetaryRecord: record,
+            recordDebtor: state.debtor,
+          )
+        : await _editMonetaryRecordAndUpdateDebtorUseCase(
+            newMonetaryRecord: record,
+            oldMonetaryRecord: recordToEdit,
+            recordDebtor: state.debtor,
+          );
+    response.fold(
+      (failure) => emit(state.copyWith(saveStatus: FormStatus.error)),
+      (updatedDebtor) => emit(
+        state.copyWith(
+          saveStatus: FormStatus.success,
+          result: RecordFlowResult(
+            record: record,
+            debtor: updatedDebtor,
+            wasEdited: recordToEdit != null,
+          ),
+        ),
+      ),
+    );
+  }
+}
