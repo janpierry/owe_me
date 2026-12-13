@@ -40,39 +40,52 @@ class HomePersonRow extends StatelessWidget {
               horizontal: OweMeSpacing.s16,
               vertical: OweMeSpacing.s12,
             ),
-            child: Row(
-              children: [
-                PersonAvatar(nickname: person.nickname),
-                const SizedBox(width: OweMeSpacing.s12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        person.nickname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: OweMeTextStyles.corpo.copyWith(
-                          color: neutral.tinta,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  PersonAvatar(nickname: person.nickname),
+                  const SizedBox(width: OweMeSpacing.s12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          person.nickname,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: OweMeTextStyles.corpo.copyWith(
+                            color: neutral.tinta,
+                          ),
                         ),
-                      ),
-                      Text(
-                        standing.phrase,
-                        style: OweMeTextStyles.secundario.copyWith(
-                          color: neutral.tinta2,
+                        Text(
+                          standing.phrase,
+                          style: OweMeTextStyles.secundario.copyWith(
+                            color: neutral.tinta2,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: OweMeSpacing.s12),
-                MoneyText(
-                  person.totalDebt,
-                  variant: MoneyTextVariant.row,
-                  color: standing.moneyColor(context),
-                ),
-              ],
+                  const SizedBox(width: OweMeSpacing.s12),
+                  // A huge balance shrinks past half the row instead of
+                  // pushing the nickname out (§5, "Detalhes gerais").
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth / 2,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: MoneyText(
+                        person.totalDebt,
+                        variant: MoneyTextVariant.row,
+                        color: standing.moneyColor(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
