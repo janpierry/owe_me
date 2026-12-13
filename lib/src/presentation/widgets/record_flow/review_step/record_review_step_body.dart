@@ -6,8 +6,10 @@ import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_b
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_payment_method_buttons.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_repeat_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
 
 /// The record flow's review, top to bottom: the card with the person, type
 /// and amount, the description and "Quando", then the balance before and
@@ -24,12 +26,16 @@ class RecordReviewStepBody extends StatelessWidget {
   final VoidCallback onDescriptionTap;
   final VoidCallback onOtherDatePressed;
 
+  /// The "Repetir" row, shown for a new debt or credit.
+  final VoidCallback onRepeatTap;
+
   const RecordReviewStepBody({
     super.key,
     required this.state,
     required this.onValueTap,
     required this.onDescriptionTap,
     required this.onOtherDatePressed,
+    required this.onRepeatTap,
   });
 
   @override
@@ -37,6 +43,7 @@ class RecordReviewStepBody extends StatelessWidget {
     final bloc = context.read<RecordReviewStepBloc>();
     final debtor = state.debtor;
     final preview = state.balancePreview;
+    final recurrence = state.recurrence;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -82,6 +89,15 @@ class RecordReviewStepBody extends StatelessWidget {
                 ),
                 onOtherDatePressed: onOtherDatePressed,
               ),
+              if (state.canRepeat)
+                RecordReviewRepeatRow(
+                  value: RecurrenceLabels.repetition(
+                    state.repetition,
+                    dayOfMonth: state.date.day,
+                  ),
+                  isOn: state.repeats,
+                  onTap: onRepeatTap,
+                ),
             ],
           ),
           if (preview != null) ...[
@@ -89,6 +105,12 @@ class RecordReviewStepBody extends StatelessWidget {
             RecordBalancePreviewPanel(
               nickname: debtor.nickname,
               preview: preview,
+              note: recurrence == null
+                  ? null
+                  : RecurrenceLabels.repetitionNote(
+                      recurrence,
+                      createdNow: state.recordsCreatedNow,
+                    ),
             ),
           ],
         ],

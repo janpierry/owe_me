@@ -13,9 +13,19 @@ import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.da
 /// inset.
 class OweMeSheet extends StatelessWidget {
   final String title;
+
+  /// A short explanation right under [title], as in "Repetir todo dia 12"
+  /// (`AnotarRepeticao`).
+  final String? subtitle;
+
   final List<Widget> children;
 
-  const OweMeSheet({super.key, required this.title, required this.children});
+  const OweMeSheet({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.children,
+  });
 
   /// The full-width main button of a sheet: 52 px, pill-shaped.
   static final ButtonStyle primaryButtonStyle = FilledButton.styleFrom(
@@ -59,31 +69,45 @@ class OweMeSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: OweMeSizes.minTouchTarget,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: OweMeTextStyles.tituloTela.copyWith(
-                            color: neutralColors.tinta,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: OweMeSizes.minTouchTarget,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: OweMeTextStyles.tituloTela.copyWith(
+                                color: neutralColors.tinta,
+                              ),
+                            ),
                           ),
                         ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          color: neutralColors.tinta,
+                          tooltip: 'Fechar',
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (subtitle case final subtitle?)
+                    Text(
+                      subtitle,
+                      style: OweMeTextStyles.rotulo.copyWith(
+                        fontWeight: FontWeight.w400,
+                        color: neutralColors.tinta2,
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      color: neutralColors.tinta,
-                      tooltip: 'Fechar',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
+                ],
               ),
               ...children,
             ],

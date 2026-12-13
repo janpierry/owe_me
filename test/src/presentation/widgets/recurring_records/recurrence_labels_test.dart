@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:owe_me/src/app/bootstrap.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
@@ -8,6 +9,7 @@ import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_repetition.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
 
 void main() {
@@ -140,6 +142,89 @@ void main() {
         ),
         'novembro de 2026 a janeiro de 2027',
       );
+    });
+  });
+
+  group('the review', () {
+    String currency(int cents) =>
+        MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+    test('the "Repetir" row: "Não repete", or the rule', () {
+      expect(
+        RecurrenceLabels.repetition(const NoRepetition(), dayOfMonth: 12),
+        'Não repete',
+      );
+      expect(
+        RecurrenceLabels.repetition(
+          const MonthlyRepetition(months: 10),
+          dayOfMonth: 12,
+        ),
+        'Todo dia 12 · por 10 meses',
+      );
+      expect(
+        RecurrenceLabels.repetition(const MonthlyRepetition(), dayOfMonth: 12),
+        'Todo dia 12 · sem data para acabar',
+      );
+    });
+
+    test('the sheet warns about days a month can lack (29 to 31)', () {
+      expect(
+        RecurrenceLabels.sheetExplanation(28),
+        'A cada mês, no dia 28, o app cria esta anotação de novo. Ela aparece '
+        'quando você abrir o app.',
+      );
+      expect(
+        RecurrenceLabels.sheetExplanation(31),
+        endsWith('Nos meses sem dia 31, entra no último dia do mês.'),
+      );
+    });
+
+    test('under the stepper: the last date and the total', () {
+      expect(
+        RecurrenceLabels.lastOccurrence(
+          lastDate: DateTime(2027, 9, 12),
+          total: const Money(cents: 289900),
+        ),
+        'Última: 12 de setembro de 2027 · total ${currency(289900)}',
+      );
+    });
+
+    group('the note under the balance', () {
+      test('with an end (AnotarResumoRepete)', () {
+        expect(
+          RecurrenceLabels.repetitionNote(
+            recurrence(occurrences: 10),
+            createdNow: 1,
+          ),
+          'Depois, mais ${currency(28990)} todo dia 12, até 12 de setembro de '
+          '2027 (10 de 10).',
+        );
+      });
+
+      test('with no end', () {
+        expect(
+          RecurrenceLabels.repetitionNote(recurrence(), createdNow: 1),
+          'Depois, mais ${currency(28990)} todo dia 12, sem data para acabar.',
+        );
+      });
+
+      test('dated months ago: how many are created now', () {
+        expect(
+          RecurrenceLabels.repetitionNote(recurrence(), createdNow: 3),
+          'Depois, mais ${currency(28990)} todo dia 12, sem data para acabar. '
+          'Vai criar 3 anotações agora.',
+        );
+      });
+
+      test('every one due already: all are created now', () {
+        expect(
+          RecurrenceLabels.repetitionNote(
+            recurrence(occurrences: 3),
+            createdNow: 3,
+          ),
+          'Vai criar as 3 anotações agora, até 12 de fevereiro de 2027.',
+        );
+      });
     });
   });
 }

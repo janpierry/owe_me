@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_radii.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
@@ -14,14 +15,19 @@ import 'package:owe_me/src/presentation/widgets/shared/money_text.dart';
 /// Each side says where the balance stands, as the Home rows do: "te deve"
 /// in green, "você deve" in orange, or "Quites, ninguém deve nada". "Depois"
 /// is the larger of the two.
+///
+/// A repeating record adds a [note] under a line: ↻ and what comes next
+/// ("Depois, mais R\$ 289,90 todo dia 12, …", `AnotarResumoRepete`).
 class RecordBalancePreviewPanel extends StatelessWidget {
   final String nickname;
   final BalancePreview preview;
+  final String? note;
 
   const RecordBalancePreviewPanel({
     super.key,
     required this.nickname,
     required this.preview,
+    this.note,
   });
 
   @override
@@ -88,8 +94,54 @@ class RecordBalancePreviewPanel extends StatelessWidget {
                   ),
                 ],
               ),
+              if (note case final note?) ...[
+                const SizedBox(height: OweMeSpacing.s8),
+                _Note(note),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ↻ and the note of a repeating record, under a line.
+class _Note extends StatelessWidget {
+  final String text;
+
+  const _Note(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final neutral = context.neutralColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: neutral.fio)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: OweMeSpacing.s8,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.repeat,
+                size: 16,
+                color: context.accentColors.acentoTexto,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                text,
+                style: OweMeTextStyles.secundario.copyWith(
+                  color: neutral.tinta2,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

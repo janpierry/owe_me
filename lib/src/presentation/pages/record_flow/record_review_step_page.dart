@@ -14,6 +14,7 @@ import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_step_body.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/repeat_record_sheet.dart';
 
 /// Where the step leads once the record is saved.
 typedef RecordReviewStepSaved = void Function(
@@ -157,6 +158,20 @@ class RecordReviewStepPage extends StatelessWidget {
     bloc.add(RecordReviewStepDatePicked(date: picked));
   }
 
+  /// "Repetir": the sheet with the three choices (`AnotarRepeticao`).
+  Future<void> _chooseRepetition(BuildContext context) async {
+    final bloc = context.read<RecordReviewStepBloc>();
+    final state = bloc.state;
+    final repetition = await RepeatRecordSheet.show(
+      context,
+      initial: state.repetition,
+      startDate: state.date,
+      amount: state.amount,
+    );
+    if (repetition == null || bloc.isClosed) return;
+    bloc.add(RecordReviewStepRepetitionChosen(repetition: repetition));
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<RecordReviewStepBloc, RecordReviewStepState>(
@@ -186,6 +201,7 @@ class RecordReviewStepPage extends StatelessWidget {
                   onValueTap: () => _changeValue(context),
                   onDescriptionTap: () => _changeDescription(context),
                   onOtherDatePressed: () => _pickDate(context),
+                  onRepeatTap: () => _chooseRepetition(context),
                 ),
               ),
               RecordFlowFooter(

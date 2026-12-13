@@ -40,6 +40,7 @@ void initMonetaryRecordInjections() {
         addFavoriteDescription: inj(),
         removeFavoriteDescription: inj(),
         loadLastPaymentMethod: inj(),
+        addRecurringOweRecord: inj(),
       ),
     );
 

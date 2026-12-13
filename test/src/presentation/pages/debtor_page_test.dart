@@ -23,6 +23,7 @@ import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
@@ -59,6 +60,8 @@ import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_moneta
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
+
+class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -98,6 +101,7 @@ class MockRemoveFavoriteDescription extends Mock
     implements RemoveFavoriteDescription {}
 
 void main() {
+  late MockAddRecurringOweRecord addRecurrence;
   final getIt = GetIt.instance;
   late GeneratedRecordsNotifier generatedRecords;
 
@@ -132,6 +136,7 @@ void main() {
   });
 
   setUp(() {
+    addRecurrence = MockAddRecurringOweRecord();
     storedDebtor = Debtor.create(
       id: 1,
       nickname: 'Ana',
@@ -278,6 +283,7 @@ void main() {
           addFavoriteDescription: MockAddFavoriteDescription(),
           removeFavoriteDescription: MockRemoveFavoriteDescription(),
           loadLastPaymentMethod: loadLastPaymentMethod,
+          addRecurringOweRecord: addRecurrence,
         ),
       );
   });

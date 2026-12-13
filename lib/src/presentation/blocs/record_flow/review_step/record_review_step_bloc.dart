@@ -9,6 +9,7 @@ import 'package:owe_me/src/core/presentation/failures.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
@@ -18,6 +19,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
@@ -27,6 +29,7 @@ import 'package:owe_me/src/presentation/models/record_flow/balance_preview.dart'
 import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
 import 'package:owe_me/src/presentation/models/record_flow/favorite_search.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_repetition.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 
@@ -44,6 +47,9 @@ part 'record_review_step_state.dart';
 /// type and amount, and the description, are changed in the first two steps;
 /// the page opens them and reports back here. Where the step leads once
 /// saved is up to its caller (`RecordFlow`).
+///
+/// A new debt or credit can also repeat every month ("Repetir", §3.7 C):
+/// it is then saved as the first record of a recurrence.
 class RecordReviewStepBloc
     extends Bloc<RecordReviewStepEvent, RecordReviewStepState> {
   /// A new payment's method when there is no earlier payment to copy, or it
@@ -59,6 +65,7 @@ class RecordReviewStepBloc
   final AddFavoriteDescription _addFavoriteDescriptionUseCase;
   final RemoveFavoriteDescription _removeFavoriteDescriptionUseCase;
   final LoadLastPaymentMethod _loadLastPaymentMethodUseCase;
+  final AddRecurringOweRecord _addRecurringOweRecordUseCase;
 
   /// The clock for "Hoje" and "Ontem", replaced in tests.
   final DateTime Function() _now;
@@ -73,6 +80,7 @@ class RecordReviewStepBloc
     required AddFavoriteDescription addFavoriteDescription,
     required RemoveFavoriteDescription removeFavoriteDescription,
     required LoadLastPaymentMethod loadLastPaymentMethod,
+    required AddRecurringOweRecord addRecurringOweRecord,
     DateTime Function() now = DateTime.now,
   }) : _addMonetaryRecordAndUpdateDebtorUseCase =
            addMonetaryRecordAndUpdateDebtor,
@@ -83,6 +91,7 @@ class RecordReviewStepBloc
        _addFavoriteDescriptionUseCase = addFavoriteDescription,
        _removeFavoriteDescriptionUseCase = removeFavoriteDescription,
        _loadLastPaymentMethodUseCase = loadLastPaymentMethod,
+       _addRecurringOweRecordUseCase = addRecurringOweRecord,
        _now = now,
        super(RecordReviewStepState.initial(setup, now: now())) {
     on<RecordReviewStepOpened>(_open);
@@ -97,6 +106,7 @@ class RecordReviewStepBloc
     on<RecordReviewStepPaymentMethodSelected>(_selectPaymentMethod);
     on<RecordReviewStepValueChanged>(_changeValue);
     on<RecordReviewStepDescriptionChanged>(_changeDescription);
+    on<RecordReviewStepRepetitionChosen>(_chooseRepetition);
     // A second tap while the first is saving would save the text twice.
     on<RecordReviewStepStarPressed>(_toggleStar, transformer: droppable());
     on<RecordReviewStepUndoRequested>(_undo, transformer: droppable());
@@ -364,6 +374,15 @@ class RecordReviewStepBloc
     emit(state.copyWith(clearFavoriteChangeError: true));
   }
 
+  /// "Pronto" in the "Repetir" sheet. Only a new debt or credit repeats.
+  void _chooseRepetition(
+    RecordReviewStepRepetitionChosen event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    if (!state.canRepeat) return;
+    emit(state.copyWith(repetition: event.repetition));
+  }
+
   FutureOr<void> _save(
     RecordReviewStepSaveRequested event,
     Emitter<RecordReviewStepState> emit,
@@ -378,16 +397,20 @@ class RecordReviewStepBloc
     }
 
     final recordToEdit = state.setup.recordToEdit;
-    final response = recordToEdit == null
-        ? await _addMonetaryRecordAndUpdateDebtorUseCase(
-            monetaryRecord: record,
-            recordDebtor: state.debtor,
-          )
-        : await _editMonetaryRecordAndUpdateDebtorUseCase(
-            newMonetaryRecord: record,
-            oldMonetaryRecord: recordToEdit,
-            recordDebtor: state.debtor,
-          );
+    final repetition = state.repetition;
+    final response = switch ((record, repetition)) {
+      // The first record of a recurrence; one dated in an earlier month
+      // brings the months since along.
+      (OweRecord record, MonthlyRepetition(:final months))
+          when state.canRepeat =>
+        await _addRecurringOweRecordUseCase(
+          firstRecord: record,
+          recordDebtor: state.debtor,
+          occurrences: months,
+          today: _now(),
+        ),
+      _ => await _saveOnce(record, recordToEdit),
+    };
     response.fold(
       (failure) => emit(state.copyWith(saveStatus: FormStatus.error)),
       (updatedDebtor) => emit(
@@ -401,5 +424,22 @@ class RecordReviewStepBloc
         ),
       ),
     );
+  }
+
+  /// Saves [record] as a new one, or over [recordToEdit].
+  Future<Either<Failure, Debtor>> _saveOnce(
+    MonetaryRecord record,
+    MonetaryRecord? recordToEdit,
+  ) async {
+    return recordToEdit == null
+        ? await _addMonetaryRecordAndUpdateDebtorUseCase(
+            monetaryRecord: record,
+            recordDebtor: state.debtor,
+          )
+        : await _editMonetaryRecordAndUpdateDebtorUseCase(
+            newMonetaryRecord: record,
+            oldMonetaryRecord: recordToEdit,
+            recordDebtor: state.debtor,
+          );
   }
 }

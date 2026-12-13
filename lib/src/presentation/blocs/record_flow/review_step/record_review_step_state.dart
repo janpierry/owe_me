@@ -32,6 +32,10 @@ final class RecordReviewStepState extends Equatable {
   /// What was saved, once [saveStatus] is [FormStatus.success].
   final RecordFlowResult? result;
 
+  /// How a new debt or credit repeats ("Repetir"). Only counts when
+  /// [canRepeat].
+  final RecordRepetition repetition;
+
   const RecordReviewStepState({
     required this.setup,
     required this.today,
@@ -42,6 +46,7 @@ final class RecordReviewStepState extends Equatable {
     this.favoriteChangeError,
     this.saveStatus = FormStatus.initial,
     this.result,
+    this.repetition = const NoRepetition(),
   });
 
   /// A new record starts on today, at [now]; a saved one on its own date.
@@ -120,15 +125,56 @@ final class RecordReviewStepState extends Equatable {
   );
 
   /// The person's balance now and after saving; null if the record isn't
-  /// valid.
-  BalancePreview? get balancePreview => record.fold(
-    (failure) => null,
-    (record) => BalancePreview.of(
-      debtor: debtor,
-      record: record,
-      recordToEdit: setup.recordToEdit,
-    ),
-  );
+  /// valid. A repeating record dated in an earlier month counts every
+  /// record created now (§3.7 C, "Data de início no passado").
+  BalancePreview? get balancePreview =>
+      record.fold((failure) => null, (record) {
+        final preview = BalancePreview.of(
+          debtor: debtor,
+          record: record,
+          recordToEdit: setup.recordToEdit,
+        );
+        final more = recordsCreatedNow - 1;
+        if (preview == null || more <= 0) return preview;
+        final each = record.applyAmountToTotalDebt(Money.zero).cents;
+        return BalancePreview(
+          now: preview.now,
+          after: preview.after + Money(cents: each * more),
+        );
+      });
+
+  /// Whether the record can repeat: a new debt or credit, not a payment nor
+  /// a saved record (§3.7 C).
+  bool get canRepeat => !isPayment && !isEditingRecord;
+
+  /// Whether saving starts a recurrence.
+  bool get repeats => canRepeat && repetition is MonthlyRepetition;
+
+  /// The recurrence saving would start, for the review's wording (its last
+  /// date, the records due now); null when the record doesn't repeat or
+  /// isn't valid. It repeats on the day of [date].
+  RecurringOweRecord? get recurrence {
+    final repetition = this.repetition;
+    if (!canRepeat || repetition is! MonthlyRepetition) return null;
+    return record.fold(
+      (failure) => null,
+      (record) => switch (record) {
+        OweRecord() => RecurringOweRecord.startingWith(
+          firstRecord: record,
+          debtorId: debtor.id ?? 0,
+          occurrences: repetition.months,
+        ).fold((failure) => null, (recurrence) => recurrence),
+        PaymentRecord() => null,
+      },
+    );
+  }
+
+  /// How many records saving creates right away: one, or, for a repeating
+  /// record dated in an earlier month, one per month since.
+  int get recordsCreatedNow {
+    final due = recurrence?.duePeriods(today).length ?? 1;
+    return due < 1 ? 1 : due;
+  }
 
   /// A payment that brings the balance to zero: "Saldo inteiro" under its
   /// amount (`AnotarResumoPagou`).
@@ -167,6 +213,7 @@ final class RecordReviewStepState extends Equatable {
     bool clearFavoriteChangeError = false,
     FormStatus? saveStatus,
     RecordFlowResult? result,
+    RecordRepetition? repetition,
   }) {
     return RecordReviewStepState(
       setup: setup ?? this.setup,
@@ -182,6 +229,7 @@ final class RecordReviewStepState extends Equatable {
           : (favoriteChangeError ?? this.favoriteChangeError),
       saveStatus: saveStatus ?? this.saveStatus,
       result: result ?? this.result,
+      repetition: repetition ?? this.repetition,
     );
   }
 
@@ -196,5 +244,6 @@ final class RecordReviewStepState extends Equatable {
     favoriteChangeError,
     saveStatus,
     result,
+    repetition,
   ];
 }
