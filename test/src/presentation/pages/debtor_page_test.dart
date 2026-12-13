@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
@@ -360,7 +361,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(EditPersonSheet), findsNothing);
-        expect(find.text('Pessoa editada com sucesso'), findsOneWidget);
+        expect(find.text('Pessoa salva'), findsOneWidget);
         expect(find.byType(DebtorPage), findsOneWidget);
 
         await tester.pageBack();
@@ -387,7 +388,7 @@ void main() {
 
         expect(find.byType(DebtorPage), findsNothing);
         expect(find.byType(HomePage), findsOneWidget);
-        expect(find.text('Pessoa excluída com sucesso'), findsOneWidget);
+        expect(find.text('Pessoa excluída'), findsOneWidget);
         expect(find.text('Ana'), findsNothing);
         // Home is the only route left: there is nothing to go back to.
         expect(
@@ -777,6 +778,14 @@ void main() {
           find.byType(RemoveDebtorMonetaryRecordConfirmationDialog),
           findsOneWidget,
         );
+        expect(find.text('Excluir esta anotação?'), findsOneWidget);
+        expect(
+          find.text(
+            'Ela sai do histórico e o saldo é recalculado. Não dá para '
+            'desfazer.',
+          ),
+          findsOneWidget,
+        );
 
         await tester.tap(find.text('Excluir'));
         await tester.pumpAndSettle();
@@ -793,6 +802,30 @@ void main() {
         expect(find.text('Nada anotado com Ana'), findsOneWidget);
       },
     );
+
+    testWidgets('a removal that fails says so in Portuguese', (tester) async {
+      shrinkText(tester);
+      storedRecords = [debt('Cinema', thisMonth)];
+      when(
+        () => removeMonetaryRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => const Left(DefaultFailure()));
+      await openAnasPage(tester);
+
+      await tester.longPress(find.text('Cinema'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Não foi possível excluir a anotação. Tente de novo.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unexpected'), findsNothing);
+      expect(find.text('Cinema'), findsOneWidget);
+    });
 
     testWidgets('cancelling the removal keeps the record', (tester) async {
       shrinkText(tester);

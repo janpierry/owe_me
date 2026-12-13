@@ -25,7 +25,11 @@ class DebtorPage extends StatelessWidget {
       _refreshHomeAndDebtorPages(context, state.updatedDebtor);
       _showSnackbar(context, 'Anotação excluída');
     } else if (state is DebtorRemoveMonetaryRecordError) {
-      _showErrorSnackbar(context, state.message);
+      // The failure's own message is a developer's, in English.
+      _showSnackbar(
+        context,
+        'Não foi possível excluir a anotação. Tente de novo.',
+      );
     }
   }
 
@@ -37,9 +41,9 @@ class DebtorPage extends StatelessWidget {
     switch (result) {
       case PersonRenamed(person: final renamed):
         _refreshHomeAndDebtorPages(context, renamed);
-        _showSnackbar(context, 'Pessoa editada com sucesso');
+        _showSnackbar(context, 'Pessoa salva');
       case PersonDeleted():
-        _showSnackbar(context, 'Pessoa excluída com sucesso');
+        _showSnackbar(context, 'Pessoa excluída');
         _navigateToHomePage(context);
       case null:
         break;
@@ -109,7 +113,6 @@ class DebtorPage extends StatelessWidget {
     return showDialog(
       context: context,
       builder: (context) => RemoveDebtorMonetaryRecordConfirmationDialog(
-        monetaryRecord: record,
         onRemoveMonetaryRecordPressed: () => bloc.add(
           DebtorRemoveMonetaryRecordRequested(monetaryRecord: record),
         ),
@@ -137,11 +140,6 @@ class DebtorPage extends StatelessWidget {
         builder: (context) => DebtorContainer(debtor: updatedDebtor),
       ),
     );
-  }
-
-  void _showErrorSnackbar(BuildContext context, String message) {
-    //TODO adapt this
-    _showSnackbar(context, 'Erro: $message');
   }
 
   @override
