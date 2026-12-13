@@ -7,7 +7,9 @@ import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
 
 void initDebtorInjections() {
   final inj = GetIt.instance;
@@ -23,6 +25,17 @@ void initDebtorInjections() {
         editDebtor: inj(),
         removeDebtor: inj(),
         removeMonetaryRecordAndUpdateDebtor: inj(),
+      ),
+    )
+    ..registerFactory<NewPersonBloc>(
+      () => NewPersonBloc(addDebtor: inj(), loadDebtors: inj()),
+    )
+    ..registerFactory<EditPersonBloc>(
+      () => EditPersonBloc(
+        editDebtor: inj(),
+        removeDebtor: inj(),
+        loadDebtors: inj(),
+        loadDebtorMonetaryRecordHistory: inj(),
       ),
     );
 
