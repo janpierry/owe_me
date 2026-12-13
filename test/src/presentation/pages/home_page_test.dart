@@ -23,6 +23,7 @@ import 'package:owe_me/src/presentation/containers/record_flow/record_value_step
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/debtor_page.dart';
+import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_person_row.dart';
@@ -121,7 +122,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(theme: OweMeTheme.light, home: const HomeContainer()),
+      MaterialApp(
+        theme: OweMeTheme.light,
+        // Home reloads when the user comes back to it, as in the app.
+        navigatorObservers: [appRouteObserver],
+        home: const HomeContainer(),
+      ),
     );
     await tester.pumpAndSettle();
   }

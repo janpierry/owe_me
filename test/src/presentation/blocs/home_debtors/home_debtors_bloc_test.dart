@@ -221,6 +221,22 @@ void main() {
       verify(() => loadDebtors()).called(1);
     });
 
+    test(
+      'A person the reload on coming back already listed is not listed twice',
+      () async {
+        await load([ana, julia]);
+        final states = <HomeDebtorsState>[];
+        final subscription = bloc.stream.listen(states.add);
+        addTearDown(subscription.cancel);
+
+        bloc.add(HomeDebtorAdded(debtor: julia));
+        await pumpEventQueue();
+
+        expect(states, isEmpty);
+        expect((bloc.state as HomeDebtorsLoaded).debtors, [ana, julia]);
+      },
+    );
+
     test('When a person is added to an empty Home, it lists them', () async {
       await load([]);
 
