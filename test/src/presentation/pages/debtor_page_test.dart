@@ -26,6 +26,7 @@ import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_reco
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
@@ -98,6 +99,7 @@ class MockRemoveFavoriteDescription extends Mock
 
 void main() {
   final getIt = GetIt.instance;
+  late GeneratedRecordsNotifier generatedRecords;
 
   final lunchDebt = OweRecord.create(
     id: 7,
@@ -223,12 +225,15 @@ void main() {
       return Right(storedDebtor);
     });
 
+    generatedRecords = GeneratedRecordsNotifier();
     getIt
+      ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords)
       ..registerFactory<HomeDebtorsBloc>(
         () => HomeDebtorsBloc(loadDebtors: loadDebtors),
       )
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
+          loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
           removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
         ),
@@ -700,6 +705,53 @@ void main() {
         );
       },
     );
+  });
+
+  group('After recurring records were created on start or resume', () {
+    testWidgets('the page reads Ana again and shows her new balance and '
+        'history', (tester) async {
+      await openAnasPage(tester);
+      expect(balance(1000), findsOneWidget);
+
+      // The Streaming of the month was created in the background.
+      final streaming = OweRecord.create(
+        id: 9,
+        amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+        description: 'Streaming',
+        // This month's, so it shows open in the history.
+        date: DateTime.now(),
+        oweType: OweType.debt,
+      ).asRight();
+      storedRecords = [streaming];
+      storedDebtor = storedDebtor.withMonetaryRecordAdded(streaming).asRight();
+      generatedRecords.notify(1);
+      await tester.pumpAndSettle();
+
+      expect(balance(2500), findsOneWidget);
+      expect(find.text('Streaming'), findsOneWidget);
+    });
+
+    testWidgets('a record saved after that adds to the new balance, not to '
+        'the one loaded before', (tester) async {
+      await openAnasPage(tester);
+      storedDebtor = storedDebtor
+          .copyWith(totalDebt: const Money(cents: 2500))
+          .asRight();
+      generatedRecords.notify(1);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(RecordAmountField), '500');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      expect(balance(3000), findsOneWidget);
+    });
   });
 
   group('The page', () {

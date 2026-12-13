@@ -11,6 +11,7 @@ import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_body.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_empty_state.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_error_state.dart';
+import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 import 'package:owe_me/src/presentation/widgets/shared/route_return_listener.dart';
 
@@ -51,48 +52,52 @@ class HomePage extends StatelessWidget {
     // a person's page did.
     return RouteReturnListener(
       onReturn: () => _reload(context),
-      child: BlocBuilder<HomeDebtorsBloc, HomeDebtorsState>(
-        builder: (context, state) {
-          return Scaffold(
-            appBar: AppBar(
-              centerTitle: false,
-              titleSpacing: OweMeSpacing.screenMargin,
-              title: Text(
-                'OweMe',
-                style: OweMeTextStyles.marca.copyWith(
-                  color: context.neutralColors.tinta,
+      // Recurring records created on start or resume change balances too.
+      child: GeneratedRecordsListener(
+        onGenerated: (_) => _reload(context),
+        child: BlocBuilder<HomeDebtorsBloc, HomeDebtorsState>(
+          builder: (context, state) {
+            return Scaffold(
+              appBar: AppBar(
+                centerTitle: false,
+                titleSpacing: OweMeSpacing.screenMargin,
+                title: Text(
+                  'OweMe',
+                  style: OweMeTextStyles.marca.copyWith(
+                    color: context.neutralColors.tinta,
+                  ),
                 ),
               ),
-            ),
-            body: switch (state) {
-              // The first record creates its person on the way; Home
-              // reloads when the user comes back (`PrimeiraAnotacao`).
-              HomeDebtorsLoaded(debtors: []) => HomeEmptyState(
-                onFirstRecord: () => RecordFlow.start(context),
-                onAddPerson: () => _addPerson(context),
-              ),
-              HomeDebtorsLoaded(:final debtors, :final summary) => HomeBody(
-                summary: summary,
-                people: debtors,
-                onAddPerson: () => _addPerson(context),
-                onPersonTap: (person) => _openPerson(context, person),
-              ),
-              HomeDebtorsError() => HomeErrorState(
-                onRetry: () => _reload(context),
-              ),
-              HomeDebtorsInitial() || HomeDebtorsLoading() => const Center(
-                child: CircularProgressIndicator(),
-              ),
-            },
-            // A record saved from here comes back to Home with its
-            // confirmation snackbar. The theme's snackbars float, and a floating
-            // snackbar sits above this button (`HomeConfirmado`).
-            floatingActionButton: _showsNewRecordButton(state)
-                ? NewRecordFab(onPressed: () => RecordFlow.start(context))
-                : null,
-            floatingActionButtonLocation: NewRecordFab.location,
-          );
-        },
+              body: switch (state) {
+                // The first record creates its person on the way; Home
+                // reloads when the user comes back (`PrimeiraAnotacao`).
+                HomeDebtorsLoaded(debtors: []) => HomeEmptyState(
+                  onFirstRecord: () => RecordFlow.start(context),
+                  onAddPerson: () => _addPerson(context),
+                ),
+                HomeDebtorsLoaded(:final debtors, :final summary) => HomeBody(
+                  summary: summary,
+                  people: debtors,
+                  onAddPerson: () => _addPerson(context),
+                  onPersonTap: (person) => _openPerson(context, person),
+                ),
+                HomeDebtorsError() => HomeErrorState(
+                  onRetry: () => _reload(context),
+                ),
+                HomeDebtorsInitial() || HomeDebtorsLoading() => const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              },
+              // A record saved from here comes back to Home with its
+              // confirmation snackbar. The theme's snackbars float, and a floating
+              // snackbar sits above this button (`HomeConfirmado`).
+              floatingActionButton: _showsNewRecordButton(state)
+                  ? NewRecordFab(onPressed: () => RecordFlow.start(context))
+                  : null,
+              floatingActionButtonLocation: NewRecordFab.location,
+            );
+          },
+        ),
       ),
     );
   }

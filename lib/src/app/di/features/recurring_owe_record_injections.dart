@@ -7,9 +7,16 @@ import 'package:owe_me/src/domain/use_cases/recurring_owe_record/edit_recurring_
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/end_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/generate_due_recurring_records.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 
 void initRecurringOweRecordInjections() {
   final inj = GetIt.instance;
+
+  // The scheduler reports each generation run here; the open screens listen.
+  inj.registerLazySingleton<GeneratedRecordsNotifier>(
+    GeneratedRecordsNotifier.new,
+    dispose: (notifier) => notifier.dispose(),
+  );
 
   //Use Cases
   inj

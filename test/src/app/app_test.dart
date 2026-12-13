@@ -6,20 +6,25 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/app/app.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
 void main() {
   final getIt = GetIt.instance;
+  late GeneratedRecordsNotifier generatedRecords;
 
   setUp(() {
     final loadDebtors = MockLoadDebtors();
     when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+    generatedRecords = GeneratedRecordsNotifier();
 
-    getIt.registerFactory<HomeDebtorsBloc>(
-      () => HomeDebtorsBloc(loadDebtors: loadDebtors),
-    );
+    getIt
+      ..registerFactory<HomeDebtorsBloc>(
+        () => HomeDebtorsBloc(loadDebtors: loadDebtors),
+      )
+      ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords);
   });
 
   tearDown(() => getIt.reset());
@@ -58,6 +63,29 @@ void main() {
       expect(find.text('Cancelar'), findsOneWidget);
       expect(find.text('Select date'), findsNothing);
       expect(find.text('Cancel'), findsNothing);
+    });
+  });
+
+  group('Recurring records created on start or resume', () {
+    testWidgets('a snackbar says how many were created', (tester) async {
+      await pumpApp(tester);
+
+      generatedRecords.notify(3);
+      // The event arrives, then the snackbar is built.
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('3 anotações repetidas foram criadas'), findsOneWidget);
+    });
+
+    testWidgets('one record is told in the singular', (tester) async {
+      await pumpApp(tester);
+
+      generatedRecords.notify(1);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('1 anotação repetida foi criada'), findsOneWidget);
     });
   });
 }

@@ -19,6 +19,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
@@ -62,6 +63,7 @@ class MockRemoveFavoriteDescription extends Mock
 
 void main() {
   final getIt = GetIt.instance;
+  late GeneratedRecordsNotifier generatedRecords;
 
   Debtor person(int id, String nickname, {int cents = 0}) => Debtor.create(
     id: id,
@@ -113,7 +115,9 @@ void main() {
     when(() => loadFavoriteDebts(any()))
         .thenAnswer((_) async => const Right([]));
 
+    generatedRecords = GeneratedRecordsNotifier();
     getIt
+      ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords)
       ..registerFactory<HomeDebtorsBloc>(
         () => HomeDebtorsBloc(loadDebtors: loadDebtors),
       )
@@ -122,6 +126,7 @@ void main() {
       )
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
+          loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
           removeMonetaryRecordAndUpdateDebtor:
               MockRemoveMonetaryRecordAndUpdateDebtor(),
@@ -183,6 +188,27 @@ void main() {
   }
 
   final anotar = find.byType(FloatingActionButton);
+
+  group('after recurring records were created on start or resume', () {
+    testWidgets('Home reloads and shows the new balances', (tester) async {
+      storedPeople = [person(1, 'Ana Paula', cents: 9500)];
+      await openHome(tester);
+      expect(
+        tester.widget<HomePersonRow>(find.byType(HomePersonRow)).person,
+        person(1, 'Ana Paula', cents: 9500),
+      );
+
+      // The Streaming of the month was created: R\$ 15,00 more.
+      storedPeople = [person(1, 'Ana Paula', cents: 11000)];
+      generatedRecords.notify(1);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HomePersonRow>(find.byType(HomePersonRow)).person,
+        person(1, 'Ana Paula', cents: 11000),
+      );
+    });
+  });
 
   group('with people', () {
     testWidgets(

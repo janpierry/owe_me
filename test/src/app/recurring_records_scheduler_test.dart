@@ -7,12 +7,16 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/app/recurring_records_scheduler.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/generate_due_recurring_records.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 
 class MockGenerateDueRecurringRecords extends Mock
     implements GenerateDueRecurringRecords {}
 
 void main() {
   late MockGenerateDueRecurringRecords mockGenerate;
+  late GeneratedRecordsNotifier notifier;
+  late List<int> reported;
+  late StreamSubscription<int> reports;
   late DateTime now;
 
   setUpAll(() {
@@ -21,9 +25,17 @@ void main() {
 
   setUp(() {
     mockGenerate = MockGenerateDueRecurringRecords();
+    notifier = GeneratedRecordsNotifier();
+    reported = [];
+    reports = notifier.stream.listen(reported.add);
     now = DateTime(2026, 12, 13, 9);
     when(() => mockGenerate(today: any(named: 'today')))
         .thenAnswer((_) async => const Right(0));
+  });
+
+  tearDown(() async {
+    await reports.cancel();
+    await notifier.dispose();
   });
 
   Future<void> pumpScheduler(WidgetTester tester) async {
@@ -32,6 +44,7 @@ void main() {
     await tester.pumpWidget(
       RecurringRecordsScheduler(
         generateDueRecurringRecords: mockGenerate,
+        notifier: notifier,
         clock: () => now,
         child: const Text('home', textDirection: TextDirection.ltr),
       ),
@@ -147,5 +160,48 @@ void main() {
     await tester.pump();
 
     verifyNever(() => mockGenerate(today: any(named: 'today')));
+  });
+
+  group('the screens already open hear of a run', () {
+    testWidgets('A run that created records reports how many', (tester) async {
+      when(() => mockGenerate(today: any(named: 'today')))
+          .thenAnswer((_) async => const Right(3));
+
+      await pumpScheduler(tester);
+      await tester.pump();
+
+      expect(reported, [3]);
+    });
+
+    testWidgets('A run that created nothing reports nothing', (tester) async {
+      await pumpScheduler(tester);
+      await tester.pump();
+
+      expect(reported, isEmpty);
+    });
+
+    testWidgets('A failed run reports nothing', (tester) async {
+      when(() => mockGenerate(today: any(named: 'today')))
+          .thenAnswer((_) async => const Left(DefaultFailure('db locked')));
+
+      await pumpScheduler(tester);
+      await tester.pump();
+
+      expect(reported, isEmpty);
+    });
+
+    testWidgets('A resume that creates records reports them too', (
+      tester,
+    ) async {
+      await pumpScheduler(tester);
+      await tester.pump();
+      when(() => mockGenerate(today: any(named: 'today')))
+          .thenAnswer((_) async => const Right(1));
+
+      goToBackgroundAndBack(tester);
+      await tester.pump();
+
+      expect(reported, [1]);
+    });
   });
 }

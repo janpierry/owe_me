@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
@@ -12,10 +14,12 @@ part 'debtor_event.dart';
 part 'debtor_state.dart';
 
 class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
+  final LoadDebtors _loadDebtorsUseCase;
   final LoadDebtorMonetaryRecordHistory _loadDebtorMonetaryRecordHistoryUseCase;
   final RemoveMonetaryRecordAndUpdateDebtor
   _removeMonetaryRecordAndUpdateDebtorUseCase;
   late Debtor _debtor;
+  bool _hasDebtor = false;
 
   /// The loaded records, kept so that expanding a month redraws the history
   /// even when the last state was about something else (a failed removal).
@@ -23,10 +27,12 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
   Set<YearMonth> _expandedMonths = const {};
 
   DebtorBloc({
+    required LoadDebtors loadDebtors,
     required LoadDebtorMonetaryRecordHistory loadDebtorMonetaryRecordHistory,
     required RemoveMonetaryRecordAndUpdateDebtor
     removeMonetaryRecordAndUpdateDebtor,
-  }) : _loadDebtorMonetaryRecordHistoryUseCase =
+  }) : _loadDebtorsUseCase = loadDebtors,
+       _loadDebtorMonetaryRecordHistoryUseCase =
            loadDebtorMonetaryRecordHistory,
        _removeMonetaryRecordAndUpdateDebtorUseCase =
            removeMonetaryRecordAndUpdateDebtor,
@@ -35,6 +41,9 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
     on<DebtorMonetaryRecordHistoryLoadRequested>(
       _loadDebtorMonetaryRecordHistory,
     );
+    // A newer refresh replaces one in flight, so an older read never lands
+    // last.
+    on<DebtorRefreshRequested>(_refresh, transformer: restartable());
     on<DebtorHistoryMonthToggled>(_toggleHistoryMonth);
     on<DebtorRemoveMonetaryRecordRequested>(_removeDebtorMonetaryRecord);
   }
@@ -45,6 +54,7 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
   ) {
     emit(const DebtorPageLoading());
     _debtor = event.debtor;
+    _hasDebtor = true;
     emit(DebtorPageLoaded(debtor: _debtor));
     add(DebtorMonetaryRecordHistoryLoadRequested());
   }
@@ -54,6 +64,31 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
     Emitter<DebtorState> emit,
   ) async {
     emit(DebtorMonetaryRecordHistoryLoading());
+    await _loadHistory(emit);
+  }
+
+  /// Recurring records were created in the background: reads the person
+  /// again, for the balance they now have, and their history, keeping what
+  /// is on screen until the new data arrives. If the person can't be read,
+  /// the history still reloads.
+  FutureOr<void> _refresh(
+    DebtorRefreshRequested event,
+    Emitter<DebtorState> emit,
+  ) async {
+    if (!_hasDebtor) return;
+    final response = await _loadDebtorsUseCase();
+    final stored = response.fold(
+      (failure) => null,
+      (people) => people.where((person) => person.id == _debtor.id).firstOrNull,
+    );
+    if (stored != null && stored != _debtor) {
+      _debtor = stored;
+      emit(DebtorPageLoaded(debtor: stored));
+    }
+    await _loadHistory(emit);
+  }
+
+  Future<void> _loadHistory(Emitter<DebtorState> emit) async {
     final response = await _loadDebtorMonetaryRecordHistoryUseCase(_debtor);
     response.fold(
       (exception) =>

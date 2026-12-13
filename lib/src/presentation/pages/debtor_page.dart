@@ -10,6 +10,7 @@ import 'package:owe_me/src/presentation/models/edit_person_result.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
+import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
 
 /// A person's page: their balance, their history by month, and "Anotar"
 /// with them preselected (`docs/design/proposta.md` §3.1 and §5, "Pessoa").
@@ -124,23 +125,31 @@ class DebtorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<DebtorBloc, DebtorState>(
-      listener: _listen,
-      buildWhen: (previous, current) => current is DebtorPageState,
-      builder: (context, state) {
-        if (state is DebtorPageLoaded) {
-          final person = state.debtor;
-          return DebtorBody(
-            debtor: person,
-            onEditPersonPressed: () => _editPerson(context, person),
-            onNewRecordPressed: () => _newRecord(context, person),
-            onRecordTap: (record) => _editRecord(context, person, record),
-            onRecordLongPress: (record) =>
-                _confirmRecordRemoval(context, record),
+    // Recurring records created on start or resume change the balance and
+    // the history shown here.
+    return GeneratedRecordsListener(
+      onGenerated: (_) =>
+          context.read<DebtorBloc>().add(const DebtorRefreshRequested()),
+      child: BlocConsumer<DebtorBloc, DebtorState>(
+        listener: _listen,
+        buildWhen: (previous, current) => current is DebtorPageState,
+        builder: (context, state) {
+          if (state is DebtorPageLoaded) {
+            final person = state.debtor;
+            return DebtorBody(
+              debtor: person,
+              onEditPersonPressed: () => _editPerson(context, person),
+              onNewRecordPressed: () => _newRecord(context, person),
+              onRecordTap: (record) => _editRecord(context, person, record),
+              onRecordLongPress: (record) =>
+                  _confirmRecordRemoval(context, record),
+            );
+          }
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
           );
-        }
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      },
+        },
+      ),
     );
   }
 }
