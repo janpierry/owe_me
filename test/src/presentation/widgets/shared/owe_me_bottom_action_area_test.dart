@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area.dart';
-import 'package:owe_me/src/presentation/widgets/shared/owe_me_elevated_button.dart';
 
 void main() {
   const screen = Size(390, 844);
   const buttonHeight = 56.0;
+  const buttonKey = Key('button');
 
   /// Lays the area out the way the record pages do: pinned under an
   /// [Expanded] in a [Scaffold] body, on a 390×844 screen.
@@ -24,9 +24,14 @@ void main() {
               children: [
                 const Expanded(child: SizedBox.expand()),
                 OweMeBottomActionArea(
-                  child: OweMeElevatedButton(
-                    label: 'Confirmar',
-                    onPressed: () {},
+                  child: SizedBox(
+                    key: buttonKey,
+                    width: double.infinity,
+                    height: buttonHeight,
+                    child: FilledButton(
+                      onPressed: () {},
+                      child: const Text('Confirmar'),
+                    ),
                   ),
                 ),
               ],
@@ -37,8 +42,7 @@ void main() {
     );
   }
 
-  Rect buttonRect(WidgetTester tester) =>
-      tester.getRect(find.byType(OweMeElevatedButton));
+  Rect buttonRect(WidgetTester tester) => tester.getRect(find.byKey(buttonKey));
 
   testWidgets('without a bottom inset, keeps 16px around the button', (
     tester,

@@ -7,7 +7,6 @@ import 'package:owe_me/src/app/app.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
-import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -44,18 +43,15 @@ void main() {
     testWidgets('shows the date picker in pt-BR', (tester) async {
       await pumpApp(tester);
 
-      // Pushes the date field onto the app's own navigator, so the picker
-      // inherits the localizations the app's MaterialApp sets up.
-      Navigator.of(tester.element(find.byType(HomePage))).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const Scaffold(body: OweMeDatePicker()),
-        ),
+      // Opens the picker from the app's own navigator, as the review's
+      // "Outra data" does, so it inherits the localizations the app's
+      // MaterialApp sets up.
+      showDatePicker(
+        context: tester.element(find.byType(HomePage)),
+        initialDate: DateTime(2026, 12, 13),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2026, 12, 13),
       );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Selecione uma data'), findsOneWidget);
-
-      await tester.tap(find.byType(OweMeDatePicker));
       await tester.pumpAndSettle();
 
       expect(find.text('Selecione a data'), findsOneWidget);
