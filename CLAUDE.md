@@ -34,12 +34,14 @@ Clean Architecture + BLoC, layer-first under `lib/src/`:
 
 ```
 lib/src/
-├── app/          # bootstrap + get_it DI setup (di/ has per-feature injection files)
+├── app/          # bootstrap, get_it DI setup (di/ has per-feature injection files),
+│                 #   recurring records scheduler
 ├── core/         # cross-cutting: error/failures, presentation helpers, design system
 ├── domain/       # entities, value_objects, enums, repositories (interfaces),
 │                 #   use_cases, validation/ (rules + failures)
 ├── data/         # data_sources (sqflite), models, adapters (model<->entity), repositories (impl)
-└── presentation/ # blocs, containers, pages, widgets, drafts, mappers, validation_mappers
+└── presentation/ # blocs, containers, pages, widgets, models (drafts, flow setups and
+                  #   results), navigation (RecordFlow), notifiers, validation_mappers
 ```
 
 **Dependency rule:** dependencies point inward. `domain` depends on nothing;
@@ -75,12 +77,27 @@ lib/src/
 - **State management:** `flutter_bloc`. Events = user intents, States = UI snapshots.
   BLoCs call use cases; pages are wrapped by container widgets that provide the BLoC.
   Live form-field state uses `ValidatableFieldState<T, F>`.
+- **Record flow:** every way into "Nova anotação" goes through `RecordFlow`
+  (`presentation/navigation/record_flow.dart`), which pushes the steps (`record_flow/`
+  under blocs, containers, pages and widgets): value (type, amount, person) →
+  description (debts and credits only) → review ("Confira"), which saves. The steps are
+  plain forms; where "Continuar" leads is decided in `RecordFlow`. Editing a saved
+  record opens the review. The flow returns a `RecordFlowResult` to the screen that
+  opened it, which refreshes and confirms with `UndoSnackBar` ("Desfazer").
+- **Sheets:** people are added and edited in bottom sheets (`OweMeSheet`,
+  `widgets/person_sheets/`), opened through their container's `show`. Nicknames are
+  unique, case-insensitive.
+- **Recurrence:** `RecurringOweRecord` repeats a debt or credit monthly. Its records are
+  ordinary `OweRecord`s linked by `recurrenceId`, created when due by
+  `GenerateDueRecurringRecords`, which `RecurringRecordsScheduler` runs on start and
+  resume. Started from the review's "Repetir"; edited and ended in "Repetições".
 - **DI:** `get_it`, configured in `app/di/`. BLoCs registered as `factory`; use cases
   and repositories as `lazySingleton`. Add new wiring to the matching per-feature
   injection file.
 - **Design system:** tokens from `docs/design/proposta.md` §4 live in
   `core/presentation/design_system/`, named as in the proposal (`tinta2`,
-  `aFavor`…). Widgets read colors from the theme (`context.neutralColors`,
+  `aFavor`…), with a light and a dark `OweMePalette`; `OweMeTheme.light` and `.dark`
+  follow the system's mode. Widgets read colors from the theme (`context.neutralColors`,
   `context.accentColors`, `context.moneyColors`, `ColorScheme.error` for
   errors and delete), text from the `OweMeTextStyles` tokens, spacing and radii
   from `OweMeSpacing` and `OweMeRadii`; never hardcode a color. Amounts use
@@ -96,9 +113,9 @@ lib/src/
 - Lints: stock `flutter_lints` (see `analysis_options.yaml`). Keep `flutter analyze`
   clean.
 - **Tests mirror `lib/src/` under `test/src/`.** Use `flutter_test` + `mocktail`,
-  group with `group()`, descriptive `test()` names. Domain and data are well-tested;
-  **presentation (BLoCs/pages/widgets) currently has no tests** — add BLoC tests when
-  touching presentation logic.
+  group with `group()`, descriptive `test()` names. Every layer is tested, presentation
+  included (BLoC, page and widget tests): test BLoCs through their stream (there is no
+  `bloc_test`), and keep mocks and fixtures inside each test file.
 
 ## Commands
 
@@ -141,12 +158,13 @@ small cleanups and exploration. Only commit or push when the owner asks.
 
 These are real items in the codebase (good candidates for paired tasks):
 
-- **Error handling is the next-to-MVP item** (README roadmap). `DebtorRepositoryImpl`
-  catches everything → `DefaultFailure` (has `//TODO: handle specific Failures`):
+- **Error handling is the next item** (README roadmap). The repositories catch
+  everything → `DefaultFailure` (several `//TODO: handle specific Failures`): they
   should map specific sqflite exceptions to domain failures.
 - `DebtorIdNotFoundFailure` is marked for renaming to something more specific.
-- No DB migration strategy yet (schema version hardcoded to 1).
-- `provider` is in `pubspec.yaml` but unused.
+- No DB migration strategy yet (schema version hardcoded to 1). With no users yet,
+  schema changes go straight into the create script; 2.0.0 changed it, so coming from
+  1.0.0 needs a fresh install.
 
 ## Owner notes
 
