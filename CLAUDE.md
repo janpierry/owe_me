@@ -78,6 +78,15 @@ lib/src/
 - **DI:** `get_it`, configured in `app/di/`. BLoCs registered as `factory`; use cases
   and repositories as `lazySingleton`. Add new wiring to the matching per-feature
   injection file.
+- **Design system:** tokens from `docs/design/proposta.md` §4 live in
+  `core/presentation/design_system/`, named as in the proposal (`tinta2`,
+  `aFavor`…). Widgets read colors from the theme (`context.neutralColors`,
+  `context.accentColors`, `context.moneyColors`, `ColorScheme.error` for
+  errors and delete), text from the `OweMeTextStyles` tokens, spacing and radii
+  from `OweMeSpacing` and `OweMeRadii`; never hardcode a color. Amounts use
+  `MoneyText`, people `PersonAvatar`, record types `RecordKind`. `OweMeColors`
+  and the legacy members of `OweMeTextStyles` only serve the screens that
+  predate the redesign.
 - **Persistence:** `sqflite`. `data/models/` `Model` base class with `toMap()` /
   `tableName`; `adapters/` convert between models and domain entities.
 
