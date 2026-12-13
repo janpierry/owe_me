@@ -7,6 +7,7 @@ import 'package:owe_me/src/domain/validation/failures/description_validation_fai
 import 'package:owe_me/src/domain/validation/rules/description_rules.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 
 void main() {
   final amount = RecordAmount.create(Money(cents: 100)).asRight();
@@ -148,5 +149,66 @@ void main() {
         expect(entity, isNot(equals(buildOweRecord(oweType: OweType.credit))));
       },
     );
+
+    test('When two OweRecords have a different recurrence link, they should not be equal', () {
+      OweRecord linked({int? recurrenceId, YearMonth? recurrencePeriod}) {
+        return OweRecord.create(
+          id: 1,
+          amount: amount,
+          date: date,
+          description: 'Description',
+          oweType: OweType.debt,
+          recurrenceId: recurrenceId,
+          recurrencePeriod: recurrencePeriod,
+        ).asRight();
+      }
+
+      final march = linked(
+        recurrenceId: 7,
+        recurrencePeriod: YearMonth(2026, 3),
+      );
+
+      expect(entity, isNot(equals(march)));
+      expect(
+        march,
+        isNot(
+          equals(linked(recurrenceId: 8, recurrencePeriod: YearMonth(2026, 3))),
+        ),
+      );
+      expect(
+        march,
+        isNot(
+          equals(linked(recurrenceId: 7, recurrencePeriod: YearMonth(2026, 4))),
+        ),
+      );
+    });
+  });
+
+  group('recurrence link:', () {
+    test('A record added directly has no recurrence link', () {
+      final record = buildOweRecord();
+
+      expect(record.recurrenceId, isNull);
+      expect(record.recurrencePeriod, isNull);
+    });
+
+    test('copyWith keeps the recurrence link', () {
+      final record = OweRecord.create(
+        id: 1,
+        amount: amount,
+        date: date,
+        description: 'Streaming',
+        oweType: OweType.debt,
+        recurrenceId: 7,
+        recurrencePeriod: YearMonth(2026, 3),
+      ).asRight();
+
+      final edited = record
+          .copyWith(amount: RecordAmount.create(Money(cents: 999)).asRight())
+          .asRight();
+
+      expect(edited.recurrenceId, 7);
+      expect(edited.recurrencePeriod, YearMonth(2026, 3));
+    });
   });
 }

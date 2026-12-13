@@ -1,4 +1,5 @@
 import 'package:owe_me/src/core/error/exceptions/mapping_exceptions.dart';
+import 'package:owe_me/src/data/adapters/year_month_adapter.dart';
 import 'package:owe_me/src/data/models/monetary_record_model.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
@@ -19,6 +20,11 @@ class OweRecordAdapter {
       description: entity.description,
       date: entity.date.toIso8601String(),
       oweType: entity.oweType.name,
+      recurrenceId: entity.recurrenceId,
+      recurrencePeriod: switch (entity.recurrencePeriod) {
+        final period? => YearMonthAdapter.toStorage(period),
+        null => null,
+      },
     );
   }
 
@@ -36,6 +42,11 @@ class OweRecordAdapter {
       description: model.description,
       date: DateTime.parse(model.date),
       oweType: OweType.values.byName(model.oweType),
+      recurrenceId: model.recurrenceId,
+      recurrencePeriod: switch (model.recurrencePeriod) {
+        final period? => YearMonthAdapter.fromStorage(period),
+        null => null,
+      },
     ).getOrElse(() {
       throw DataIntegrityException(
         'Invalid description for OweRecordModel id ${model.id}',

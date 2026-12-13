@@ -1,0 +1,41 @@
+import 'package:get_it/get_it.dart';
+import 'package:owe_me/src/data/data_sources/recurring_owe_record_data_source.dart';
+import 'package:owe_me/src/data/repositories/recurring_owe_record_repository_impl.dart';
+import 'package:owe_me/src/domain/repositories/recurring_owe_record_repository.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/edit_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/end_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/generate_due_recurring_records.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
+
+void initRecurringOweRecordInjections() {
+  final inj = GetIt.instance;
+
+  //Use Cases
+  inj
+    ..registerLazySingleton<AddRecurringOweRecord>(
+      () => AddRecurringOweRecord(repository: inj()),
+    )
+    ..registerLazySingleton<EditRecurringOweRecord>(
+      () => EditRecurringOweRecord(repository: inj()),
+    )
+    ..registerLazySingleton<EndRecurringOweRecord>(
+      () => EndRecurringOweRecord(repository: inj()),
+    )
+    ..registerLazySingleton<LoadDebtorRecurringOweRecords>(
+      () => LoadDebtorRecurringOweRecords(repository: inj()),
+    )
+    ..registerLazySingleton<GenerateDueRecurringRecords>(
+      () => GenerateDueRecurringRecords(repository: inj()),
+    );
+
+  //Repositories
+  inj.registerLazySingleton<RecurringOweRecordRepository>(
+    () => RecurringOweRecordRepositoryImpl(recurringOweRecordDataSource: inj()),
+  );
+
+  //Data Sources
+  inj.registerLazySingleton<RecurringOweRecordDataSource>(
+    () => RecurringOweRecordDataSourceImpl(oweMeDatabase: inj()),
+  );
+}

@@ -6,6 +6,7 @@ import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 
 part 'owe_record.dart';
 part 'payment_record.dart';
