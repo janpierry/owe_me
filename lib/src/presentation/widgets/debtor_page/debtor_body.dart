@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_section.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/person_balance_card.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
@@ -27,6 +30,9 @@ class DebtorBody extends StatelessWidget {
   /// A long press on a record of the history, to remove it.
   final ValueChanged<MonetaryRecord> onRecordLongPress;
 
+  /// "Repetições", next to "Histórico" once the person has a recurrence.
+  final VoidCallback onRecurrencesPressed;
+
   const DebtorBody({
     super.key,
     required this.debtor,
@@ -34,6 +40,7 @@ class DebtorBody extends StatelessWidget {
     required this.onNewRecordPressed,
     required this.onRecordTap,
     required this.onRecordLongPress,
+    required this.onRecurrencesPressed,
   });
 
   @override
@@ -70,7 +77,9 @@ class DebtorBody extends StatelessWidget {
               child: PersonBalanceCard(person: debtor),
             ),
           ),
-          const SliverToBoxAdapter(child: _HistoryTitle()),
+          SliverToBoxAdapter(
+            child: _HistoryTitle(onRecurrencesPressed: onRecurrencesPressed),
+          ),
           const SliverToBoxAdapter(child: SizedBox(height: OweMeSpacing.s12)),
           HistorySection(
             nickname: debtor.nickname,
@@ -91,31 +100,69 @@ class DebtorBody extends StatelessWidget {
   }
 }
 
-/// "Histórico", the title above the months.
+/// "Histórico", the title above the months, with ↻ "Repetições" at the end
+/// once the person has a recurrence, active or ended (`Pessoa`).
 class _HistoryTitle extends StatelessWidget {
-  const _HistoryTitle();
+  final VoidCallback onRecurrencesPressed;
+
+  const _HistoryTitle({required this.onRecurrencesPressed});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: OweMeSpacing.screenMargin,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: OweMeSizes.minTouchTarget),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Histórico',
-              style: OweMeTextStyles.tituloSecao.copyWith(
-                color: context.neutralColors.tinta,
-              ),
+    return BlocBuilder<DebtorBloc, DebtorState>(
+      buildWhen: (previous, current) =>
+          current is DebtorMonetaryRecordHistoryState,
+      builder: (context, state) {
+        final hasRecurrences = switch (state) {
+          DebtorMonetaryRecordHistoryLoaded(:final recurrences) ||
+          DebtorMonetaryRecordHistoryEmpty(
+            :final recurrences,
+          ) => recurrences.isNotEmpty,
+          _ => false,
+        };
+        return Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            OweMeSpacing.screenMargin,
+            0,
+            hasRecurrences ? OweMeSpacing.s8 : OweMeSpacing.screenMargin,
+            0,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: OweMeSizes.minTouchTarget,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Histórico',
+                      style: OweMeTextStyles.tituloSecao.copyWith(
+                        color: context.neutralColors.tinta,
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasRecurrences)
+                  TextButton.icon(
+                    onPressed: onRecurrencesPressed,
+                    icon: const Icon(Icons.repeat, size: 20),
+                    label: const Text('Repetições'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.accentColors.acentoTexto,
+                      textStyle: OweMeTextStyles.botaoTexto,
+                      minimumSize: const Size(0, OweMeSizes.minTouchTarget),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OweMeSpacing.s12,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

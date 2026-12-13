@@ -6,6 +6,7 @@ import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/containers/debtor_container.dart';
 import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/containers/recurring_records/recurring_records_container.dart';
 import 'package:owe_me/src/presentation/models/edit_person_result.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
@@ -77,6 +78,16 @@ class DebtorPage extends StatelessWidget {
     _refresh(bloc, result.debtor);
   }
 
+  /// Opens [person]'s "Repetições" (`PessoaRepeticoes`). Back here, the
+  /// history reloads: a recurrence edited or ended there changes how its
+  /// records read.
+  Future<void> _openRecurrences(BuildContext context, Debtor person) async {
+    final bloc = context.read<DebtorBloc>();
+    await RecurringRecordsContainer.open(context, debtor: person);
+    if (bloc.isClosed) return;
+    bloc.add(const DebtorRefreshRequested());
+  }
+
   /// Shows [person]'s new balance and reloads their history. Home reloads on
   /// its own when the user goes back to it.
   void _refresh(DebtorBloc bloc, Debtor person) {
@@ -143,6 +154,7 @@ class DebtorPage extends StatelessWidget {
               onRecordTap: (record) => _editRecord(context, person, record),
               onRecordLongPress: (record) =>
                   _confirmRecordRemoval(context, record),
+              onRecurrencesPressed: () => _openRecurrences(context, person),
             );
           }
           return const Scaffold(

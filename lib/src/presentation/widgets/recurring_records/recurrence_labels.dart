@@ -129,4 +129,90 @@ abstract final class RecurrenceLabels {
     return '${name(first, withYear: false)} a '
         '${name(last, withYear: last.year != today.year)}';
   }
+
+  /// "1 anotada", "3 anotadas": how many records a recurrence created.
+  static String recorded(int count) =>
+      count == 1 ? '1 anotada' : '$count anotadas';
+
+  /// The first line under a recurrence's name in "Repetições"
+  /// (`PessoaRepeticoes`): the rule while it is active ("Todo dia 10 · sem
+  /// data para acabar"); once ended, how far it went ("Todo dia 15 · 2 de
+  /// 2", or "Todo dia 10 · 3 anotadas" with no end).
+  static String listRule(RecurringOweRecord recurrence) {
+    final rule = recurrence.rule;
+    if (recurrence.isActive) {
+      return RecurrenceLabels.rule(
+        dayOfMonth: rule.dayOfMonth,
+        occurrences: rule.occurrences,
+      );
+    }
+    final count = recurrence.generatedCount;
+    final occurrences = rule.occurrences;
+    final progress = occurrences == null
+        ? recorded(count)
+        : '$count de $occurrences';
+    return 'Todo dia ${rule.dayOfMonth} · $progress';
+  }
+
+  /// The second line: "Próxima: 10 de janeiro · 3 anotadas", or "Terminou
+  /// em 15 de novembro" (`PessoaRepeticoes`).
+  static String listStatus(
+    RecurringOweRecord recurrence, {
+    required DateTime today,
+  }) {
+    final next = recurrence.nextPeriod;
+    if (next != null) {
+      return 'Próxima: ${dayAndMonth(recurrence.rule.dateFor(next))} · '
+          '${recorded(recurrence.generatedCount)}';
+    }
+    final ended = endDate(recurrence);
+    return ended == null
+        ? 'Encerrada'
+        : 'Terminou em ${date(ended, today: today)}';
+  }
+
+  /// When [recurrence] stopped: the date of its last record once it
+  /// reached its limit, otherwise the day it was ended. Null while active.
+  static DateTime? endDate(RecurringOweRecord recurrence) {
+    if (recurrence.isActive) return null;
+    final last = recurrence.lastGeneratedPeriod;
+    if (recurrence.hasReachedLimit && last != null) {
+      return recurrence.rule.dateFor(last);
+    }
+    return recurrence.endedAt;
+  }
+
+  /// The note of "Editar repetição" (`EditarRepeticao`): "Vale a partir da
+  /// próxima, em 10 de janeiro. As 3 já anotadas (outubro a dezembro)
+  /// continuam com R\$ 15,00." A limit already reached says it ends now.
+  static String editNote({
+    required DateTime? nextDate,
+    required int recordedCount,
+    required (YearMonth, YearMonth)? recordedMonths,
+    required Money amountBefore,
+    required bool endsNow,
+    required int limit,
+    required DateTime today,
+  }) {
+    final amount = MoneyFormatter.toStringCurrency(amountBefore);
+    final range = recordedMonths == null
+        ? ''
+        : ' (${monthRange(recordedMonths.$1, recordedMonths.$2, today: today)})';
+    final kept = switch (recordedCount) {
+      0 => '',
+      1 => ' A que já foi anotada$range continua com $amount.',
+      _ => ' As $recordedCount já anotadas$range continuam com $amount.',
+    };
+    if (endsNow || nextDate == null) {
+      return 'Com ${months(limit)}, ela termina agora.$kept';
+    }
+    return 'Vale a partir da próxima, em ${dayAndMonth(nextDate)}.$kept';
+  }
+
+  /// The question before "Encerrar": what stays.
+  static String endConfirmation(int recordedCount) => switch (recordedCount) {
+    0 => 'Ela para de criar anotações.',
+    1 => 'Ela para de criar anotações. A que já foi anotada fica.',
+    _ => 'Ela para de criar anotações. As $recordedCount já anotadas ficam.',
+  };
 }

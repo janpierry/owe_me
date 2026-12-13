@@ -227,4 +227,145 @@ void main() {
       });
     });
   });
+
+  group('"Repetições" and "Editar repetição"', () {
+    String currency(int cents) =>
+        MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+    RecurringOweRecord streaming({
+      int? occurrences,
+      YearMonth? last,
+      DateTime? endedAt,
+    }) => RecurringOweRecord.create(
+      id: 1,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: occurrences,
+      ).asRight(),
+      lastGeneratedPeriod: last,
+      endedAt: endedAt,
+    ).asRight();
+
+    test('recorded: "1 anotada", "3 anotadas"', () {
+      expect(RecurrenceLabels.recorded(1), '1 anotada');
+      expect(RecurrenceLabels.recorded(3), '3 anotadas');
+    });
+
+    group('the list (PessoaRepeticoes)', () {
+      test('an active one: the rule, then the next date and how many', () {
+        final active = streaming(last: YearMonth(2026, 12));
+
+        expect(
+          RecurrenceLabels.listRule(active),
+          'Todo dia 10 · sem data para acabar',
+        );
+        expect(
+          RecurrenceLabels.listStatus(active, today: today),
+          'Próxima: 10 de janeiro · 3 anotadas',
+        );
+      });
+
+      test('one that reached its limit: "2 de 2", and the date of its last '
+          'record', () {
+        final done = streaming(occurrences: 2, last: YearMonth(2026, 11));
+
+        expect(RecurrenceLabels.listRule(done), 'Todo dia 10 · 2 de 2');
+        expect(
+          RecurrenceLabels.listStatus(done, today: today),
+          'Terminou em 10 de novembro',
+        );
+      });
+
+      test('one ended by hand: how many it created, and the day it ended', () {
+        final ended = streaming(
+          last: YearMonth(2026, 11),
+          endedAt: DateTime(2026, 11, 20),
+        );
+
+        expect(RecurrenceLabels.listRule(ended), 'Todo dia 10 · 2 anotadas');
+        expect(
+          RecurrenceLabels.listStatus(ended, today: today),
+          'Terminou em 20 de novembro',
+        );
+      });
+
+      test('an end in another year shows the year', () {
+        final ended = streaming(
+          last: YearMonth(2026, 11),
+          endedAt: DateTime(2026, 11, 20),
+        );
+
+        expect(
+          RecurrenceLabels.listStatus(ended, today: DateTime(2027, 2, 1)),
+          'Terminou em 20 de novembro de 2026',
+        );
+      });
+    });
+
+    group('the note of "Editar repetição"', () {
+      test('from the next one; the ones created keep their amount', () {
+        expect(
+          RecurrenceLabels.editNote(
+            nextDate: DateTime(2027, 1, 10),
+            recordedCount: 3,
+            recordedMonths: (YearMonth(2026, 10), YearMonth(2026, 12)),
+            amountBefore: const Money(cents: 1500),
+            endsNow: false,
+            limit: 12,
+            today: today,
+          ),
+          'Vale a partir da próxima, em 10 de janeiro. As 3 já anotadas '
+          '(outubro a dezembro) continuam com ${currency(1500)}.',
+        );
+      });
+
+      test('with one created', () {
+        expect(
+          RecurrenceLabels.editNote(
+            nextDate: DateTime(2027, 1, 10),
+            recordedCount: 1,
+            recordedMonths: (YearMonth(2026, 12), YearMonth(2026, 12)),
+            amountBefore: const Money(cents: 1500),
+            endsNow: false,
+            limit: 12,
+            today: today,
+          ),
+          startsWith(
+            'Vale a partir da próxima, em 10 de janeiro. A que já foi anotada',
+          ),
+        );
+      });
+
+      test('a limit already reached ends it now', () {
+        expect(
+          RecurrenceLabels.editNote(
+            nextDate: DateTime(2027, 1, 10),
+            recordedCount: 3,
+            recordedMonths: (YearMonth(2026, 10), YearMonth(2026, 12)),
+            amountBefore: const Money(cents: 1500),
+            endsNow: true,
+            limit: 3,
+            today: today,
+          ),
+          startsWith('Com 3 meses, ela termina agora.'),
+        );
+      });
+    });
+
+    test('the question before "Encerrar"', () {
+      expect(
+        RecurrenceLabels.endConfirmation(3),
+        'Ela para de criar anotações. As 3 já anotadas ficam.',
+      );
+      expect(
+        RecurrenceLabels.endConfirmation(1),
+        'Ela para de criar anotações. A que já foi anotada fica.',
+      );
+    });
+  });
 }

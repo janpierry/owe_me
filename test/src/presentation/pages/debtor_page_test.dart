@@ -27,6 +27,10 @@ import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_o
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
+import 'package:owe_me/src/presentation/pages/recurring_records/recurring_records_page.dart';
+import 'package:owe_me/src/presentation/blocs/recurring_records/recurring_records_bloc.dart';
 import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
@@ -129,6 +133,9 @@ void main() {
   late MockAddMonetaryRecordAndUpdateDebtor addMonetaryRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editMonetaryRecord;
   late MockRemoveMonetaryRecordAndUpdateDebtor removeMonetaryRecord;
+  // Stands in for the debtor's recurrences in the database.
+  late List<RecurringOweRecord> storedRecurrences;
+  late MockLoadDebtorRecurringOweRecords loadRecurrences;
 
   setUpAll(() {
     registerFallbackValue(Debtor.create(nickname: 'Fallback').asRight());
@@ -164,8 +171,10 @@ void main() {
           return const Right(null);
         });
 
-    final loadRecurrences = MockLoadDebtorRecurringOweRecords();
-    when(() => loadRecurrences(any())).thenAnswer((_) async => const Right([]));
+    storedRecurrences = [];
+    loadRecurrences = MockLoadDebtorRecurringOweRecords();
+    when(() => loadRecurrences(any()))
+        .thenAnswer((_) async => Right(storedRecurrences));
 
     final loadHistory = MockLoadDebtorMonetaryRecordHistory();
     when(() => loadHistory(any()))
@@ -233,6 +242,12 @@ void main() {
     generatedRecords = GeneratedRecordsNotifier();
     getIt
       ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords)
+      ..registerFactoryParam<RecurringRecordsBloc, Debtor, void>(
+        (debtor, _) => RecurringRecordsBloc(
+          debtor: debtor,
+          loadDebtorRecurringOweRecords: loadRecurrences,
+        ),
+      )
       ..registerFactory<HomeDebtorsBloc>(
         () => HomeDebtorsBloc(loadDebtors: loadDebtors),
       )
@@ -1114,6 +1129,84 @@ void main() {
       await openPage(tester);
 
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('"Repetições" (Pessoa, PessoaRepeticoes)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 1,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+
+    Finder recurrencesButton() => find.widgetWithText(TextButton, 'Repetições');
+
+    testWidgets('a person with no recurrence has no "Repetições"', (
+      tester,
+    ) async {
+      storedRecords = [lunchDebt];
+
+      await openAnasPage(tester);
+
+      expect(find.text('Histórico'), findsOneWidget);
+      expect(recurrencesButton(), findsNothing);
+    });
+
+    testWidgets('with one, ↻ "Repetições" sits next to "Histórico"', (
+      tester,
+    ) async {
+      storedRecords = [lunchDebt];
+      storedRecurrences = [streaming];
+
+      await openAnasPage(tester);
+
+      expect(recurrencesButton(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: recurrencesButton(),
+          matching: find.byIcon(Icons.repeat),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows even before the first record of the history', (
+      tester,
+    ) async {
+      storedRecurrences = [streaming.end(DateTime(2026, 11, 1)).asRight()];
+
+      await openAnasPage(tester);
+
+      expect(recurrencesButton(), findsOneWidget);
+    });
+
+    testWidgets('opens the person\'s "Repetições", and the history reloads '
+        'on the way back', (tester) async {
+      storedRecords = [lunchDebt];
+      storedRecurrences = [streaming];
+      await openAnasPage(tester);
+      clearInteractions(loadRecurrences);
+
+      await tester.tap(recurrencesButton());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecurringRecordsPage), findsOneWidget);
+      expect(find.text('Ativa · 1'), findsOneWidget);
+      verify(() => loadRecurrences(any())).called(1);
+
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecurringRecordsPage), findsNothing);
+      verify(() => loadRecurrences(any())).called(1);
     });
   });
 }
