@@ -1,6 +1,6 @@
 # OweMe: proposta de redesign
 
-Este documento propõe um redesenho do **OweMe**, o app Flutter deste repositório que anota quem te deve dinheiro. Ele vem junto com **42 pranchetas** (telas desenhadas) num canvas de design. O script `docs/design/gerador/gen_canvas.py` gera as pranchetas em `build/design/canvas/project/`, uma pasta ignorada pelo git. Cada seção cita o print do app atual (`NN-….png`, tirado antes do redesign e não versionado) ou a prancheta nova (`Nome.dc.html`) a que se refere.
+Este documento propõe um redesenho do **OweMe**, o app Flutter deste repositório que anota quem te deve dinheiro. Ele vem junto com **42 pranchetas** (telas desenhadas) num canvas de design. O script `docs/design/gerador/gen_canvas.py` gera as pranchetas em `build/design/canvas/project/`, uma pasta ignorada pelo git. Cada seção cita o print do app atual (`NN-….png`, tirado antes do redesign e guardado em `docs/design/prints-app-atual/`) ou a prancheta nova (`Nome.dc.html`) a que se refere.
 
 Esta é a **rodada 3**: incorpora os 7 ajustes de design e as 3 funcionalidades novas que o Jan pediu depois de revisar a rodada 2. O que as rodadas anteriores decidiram continua valendo, salvo onde a tabela abaixo diz o contrário.
 
