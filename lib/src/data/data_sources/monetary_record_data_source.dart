@@ -21,6 +21,10 @@ abstract class MonetaryRecordDataSource {
   Future<List<MonetaryRecordModel>> queryMonetaryRecordsByDebtorId(
     int debtorId,
   );
+
+  /// The payment with the latest date, from anyone; null before the first.
+  /// See [PaymentRecordDataSource.queryLatestPaymentRecord].
+  Future<PaymentRecordModel?> queryLatestPaymentRecord();
 }
 
 class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
@@ -136,5 +140,10 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
       ...paymentRecordModels,
     ];
     return monetaryRecordsModels;
+  }
+
+  @override
+  Future<PaymentRecordModel?> queryLatestPaymentRecord() {
+    return _paymentRecordDataSource.queryLatestPaymentRecord();
   }
 }
