@@ -103,6 +103,10 @@ abstract final class OweMeTheme {
         filled: true,
         fillColor: p.superficie,
         hintStyle: _fieldText.copyWith(color: p.placeholder),
+        // Material colors a focused label with `primary`, which is too dark
+        // to read on the dark surfaces.
+        labelStyle: _fieldLabel(p),
+        floatingLabelStyle: _fieldLabel(p),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 15,
           vertical: 15,
@@ -185,6 +189,16 @@ abstract final class OweMeTheme {
           ),
         ),
       ),
+      // The picker marks today with `primary` by default, too dark to read on
+      // the dark surfaces.
+      datePickerTheme: DatePickerThemeData(
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? p.noAcento
+              : p.acentoTexto,
+        ),
+        todayBorder: BorderSide(color: p.acentoTexto),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.superficie,
         surfaceTintColor: const Color(0x00000000),
@@ -249,6 +263,23 @@ abstract final class OweMeTheme {
       systemNavigationBarColor: p.papel,
       systemNavigationBarIconBrightness: icons,
     );
+  }
+
+  /// A field's label: [OweMePalette.tinta2], [OweMePalette.acentoTexto] when
+  /// focused and [OweMePalette.perigo] on error. Only the date picker's typed
+  /// input has one.
+  static TextStyle _fieldLabel(OweMePalette p) {
+    return WidgetStateTextStyle.resolveWith((states) {
+      final Color color;
+      if (states.contains(WidgetState.error)) {
+        color = p.perigo;
+      } else if (states.contains(WidgetState.focused)) {
+        color = p.acentoTexto;
+      } else {
+        color = p.tinta2;
+      }
+      return TextStyle(color: color);
+    });
   }
 
   static OutlineInputBorder _fieldBorder(Color color, double width) {
