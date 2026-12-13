@@ -27,7 +27,8 @@ class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
     HomeLoadDebtorsRequested event,
     Emitter<HomeDebtorsState> emit,
   ) async {
-    emit(HomeDebtorsLoading());
+    // A reload keeps the list on screen until the new one arrives.
+    if (state is! HomeDebtorsLoaded) emit(HomeDebtorsLoading());
     final response = await _loadDebtorsUseCase();
     response.fold((exception) => emit(HomeDebtorsError()), (debtors) {
       _debtors = debtors;

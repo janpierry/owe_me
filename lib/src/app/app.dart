@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 
 class App extends StatelessWidget {
@@ -16,6 +17,8 @@ class App extends StatelessWidget {
       // Light only until dark mode is done (#66).
       themeMode: ThemeMode.light,
       home: const HomeContainer(),
+      // Lets Home reload when the user comes back to it.
+      navigatorObservers: [appRouteObserver],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

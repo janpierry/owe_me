@@ -7,6 +7,8 @@ sealed class HomeDebtorsEvent extends Equatable {
   List<Object> get props => [];
 }
 
+/// Loads the people: on opening, on "Tentar de novo", and on coming back to
+/// Home, when a record may have changed someone's balance.
 class HomeLoadDebtorsRequested extends HomeDebtorsEvent {}
 
 /// The "Nova pessoa" sheet saved [debtor]: Home lists them without reloading.
