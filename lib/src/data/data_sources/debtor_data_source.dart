@@ -6,6 +6,9 @@ import 'package:sqflite/sqflite.dart';
 abstract class DebtorDataSource {
   Future<List<DebtorModel>> queryAllDebtors();
   Future<int> insertDebtor(DebtorModel debtor);
+
+  /// Saves [debtor]'s nickname. The balance is left as stored: the record
+  /// writes move it.
   Future<void> updateDebtor(DebtorModel debtor);
   Future<void> deleteDebtor(int debtorId);
 
@@ -42,7 +45,11 @@ class DebtorDataSourceImpl implements DebtorDataSource {
   @override
   Future<void> updateDebtor(DebtorModel debtor) async {
     final db = await _oweMeDatabase.database;
-    final Map<String, dynamic> debtorMap = debtor.toMap();
+    // Only the record writes move the balance, by adding to it: a person
+    // loaded before recurring records were created in the background would
+    // otherwise write the old balance back.
+    final Map<String, dynamic> debtorMap = debtor.toMap()
+      ..remove('total_debt_in_cents');
     await db.update(
       DebtorModel.table,
       debtorMap,
