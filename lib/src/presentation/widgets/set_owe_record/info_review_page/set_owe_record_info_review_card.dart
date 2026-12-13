@@ -4,7 +4,6 @@ import 'package:owe_me/src/core/presentation/utils/owe_me_date_utils.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_description_step_container.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/core/presentation/extensions/owe_type_ui_extensions.dart';
 import 'package:owe_me/src/presentation/pages/set_owe_record/set_owe_record_date_step_page.dart';
@@ -38,16 +37,12 @@ class SetOweRecordInfoReviewCard extends StatelessWidget {
   }
 
   void _navigateToEditDescription(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetOweRecordDescriptionStepContainer(
-          oweRecordDraft: oweRecordDraft,
-          recordDebtor: recordDebtor,
-          oweRecordToEdit: oweRecordToEdit,
-          isReviewing: true,
-          fromDebtorPage: fromDebtorPage,
-        ),
-      ),
+    RecordFlow.changeOweRecordDescription(
+      context,
+      draft: oweRecordDraft,
+      debtor: recordDebtor,
+      recordToEdit: oweRecordToEdit,
+      fromDebtorPage: fromDebtorPage,
     );
   }
 
