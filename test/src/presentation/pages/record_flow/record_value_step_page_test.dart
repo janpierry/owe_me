@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -693,6 +694,74 @@ void main() {
         findsOneWidget,
       );
       expect(continued, isEmpty);
+    });
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('at 1.3× text, in Inter', () {
+    // As long as a nickname can be (`NicknameRules.maxLength`).
+    const longNickname = 'Maria Aparecida dos Santos Albuquerque de Oliveira';
+    final longPerson = Debtor.create(id: 4, nickname: longNickname).asRight();
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+    });
+
+    testWidgets(
+      'fits the chips, a long nickname cut with "…", and the largest amount',
+      (tester) async {
+        when(() => loadDebtors())
+            .thenAnswer((_) async => Right([longPerson, ana]));
+        await pumpStep(tester, setup: RecordValueStepSetup(debtor: longPerson));
+
+        await tester.enterText(amountText(), '${Money.max.cents}');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(continued.single.amount, Money.max);
+        final name = tester.widget<Text>(find.text(longNickname));
+        expect(name.overflow, TextOverflow.ellipsis);
+        expect(name.maxLines, 1);
+      },
+    );
+
+    testWidgets('fits the errors (AnotarErro)', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Escolha uma pessoa.'), findsOneWidget);
+    });
+
+    testWidgets('fits the first record, its hint and its error', (
+      tester,
+    ) async {
+      when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+      await pumpStep(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Pessoa nova: entra na sua lista ao continuar.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Digite o nome da pessoa.'), findsOneWidget);
     });
   });
 }

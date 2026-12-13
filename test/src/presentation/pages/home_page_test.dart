@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
@@ -455,6 +456,59 @@ void main() {
       expect(find.text('Não deu para abrir sua caderneta'), findsNothing);
       expect(find.text('Ana'), findsOneWidget);
       expect(anotar, findsOneWidget);
+    });
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('at 1.3× text, in Inter', () {
+    // As long as a nickname can be (`NicknameRules.maxLength`).
+    const longNickname = 'Maria Aparecida dos Santos Albuquerque de Oliveira';
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+    });
+
+    testWidgets(
+      'the list fits, with long nicknames cut with "…" and the largest '
+      'balances',
+      (tester) async {
+        storedPeople = [
+          person(1, longNickname, cents: Money.max.cents),
+          person(2, 'Tio Carlos', cents: -Money.max.cents),
+          person(3, 'Bia'),
+        ];
+        await openHome(tester);
+
+        expect(tester.takeException(), isNull);
+        final name = tester.widget<Text>(find.text(longNickname));
+        expect(name.overflow, TextOverflow.ellipsis);
+        expect(name.maxLines, 1);
+      },
+    );
+
+    testWidgets('the empty state fits', (tester) async {
+      storedPeople = [];
+      await openHome(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Fazer a primeira anotação'), findsOneWidget);
+    });
+
+    testWidgets('the error state fits', (tester) async {
+      loadingFails = true;
+      await openHome(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tentar de novo'), findsOneWidget);
     });
   });
 }

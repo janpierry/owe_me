@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -919,5 +920,91 @@ void main() {
         expect(homeBalance(4200), findsWidgets);
       },
     );
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('at 1.3× text, in Inter', () {
+    // As long as a nickname and a description can be (`NicknameRules` and
+    // `DescriptionRules`).
+    const longNickname = 'Maria Aparecida dos Santos Albuquerque de Oliveira';
+    final longDescription = 'Presente de aniversário ' * 4;
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, 1);
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    /// Opens the page of [storedDebtor] from Home on a phone-sized screen,
+    /// at 1.3× text.
+    Future<void> openPage(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OweMeTheme.light,
+          home: const HomeContainer(),
+          navigatorObservers: [appRouteObserver],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(storedDebtor.nickname));
+      await tester.pumpAndSettle();
+      expect(find.byType(DebtorPage), findsOneWidget);
+    }
+
+    for (final (standing, cents) in [
+      ('owes you', Money.max.cents),
+      ('you owe', -Money.max.cents),
+    ]) {
+      testWidgets(
+        'fits a long nickname, a long description and the largest amounts, '
+        'when $standing',
+        (tester) async {
+          storedDebtor = Debtor.create(
+            id: 1,
+            nickname: longNickname,
+            totalDebt: Money(cents: cents),
+          ).asRight();
+          storedRecords = [
+            OweRecord.create(
+              id: 1,
+              amount: RecordAmount.create(Money.max).asRight(),
+              description: longDescription.trim(),
+              date: day,
+              oweType: OweType.debt,
+            ).asRight(),
+            PaymentRecord(
+              id: 2,
+              amount: RecordAmount.create(Money.max).asRight(),
+              date: day,
+              paymentMethod: PaymentMethod.pix,
+            ),
+          ];
+
+          await openPage(tester);
+
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('fits a long nickname when settled, with no history', (
+      tester,
+    ) async {
+      storedDebtor = Debtor.create(id: 1, nickname: longNickname).asRight();
+
+      await openPage(tester);
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }
