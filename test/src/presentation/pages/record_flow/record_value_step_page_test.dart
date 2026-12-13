@@ -399,7 +399,7 @@ void main() {
       await pumpStep(tester);
 
       expect(find.text('Escolha uma pessoa.'), findsNothing);
-      expect(find.text('Valor deve ser maior que zero.'), findsNothing);
+      expect(find.text('Digite um valor maior que zero.'), findsNothing);
     });
 
     testWidgets('with nothing filled in, shows both errors in red and stays', (
@@ -410,7 +410,7 @@ void main() {
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Valor deve ser maior que zero.'), findsOneWidget);
+      expect(find.text('Digite um valor maior que zero.'), findsOneWidget);
       expect(find.text('Escolha uma pessoa.'), findsOneWidget);
       expect(
         tester.widget<Text>(find.text('Quem te deve?')).style!.color,
@@ -429,7 +429,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Escolha uma pessoa.'), findsOneWidget);
-      expect(find.text('Valor deve ser maior que zero.'), findsNothing);
+      expect(find.text('Digite um valor maior que zero.'), findsNothing);
       expect(continued, isEmpty);
     });
 
