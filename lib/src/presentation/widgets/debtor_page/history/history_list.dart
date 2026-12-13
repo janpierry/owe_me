@@ -58,12 +58,13 @@ class HistoryList extends StatelessWidget {
               onExpand: () => onMonthToggled(summary.month),
             ),
           ),
-          RecordItem(:final record) => _RecordInCard(
+          RecordItem(:final record, :final recurrence) => _RecordInCard(
             isFirst: index == 0 || items[index - 1] is! RecordItem,
             isLast:
                 index == items.length - 1 || items[index + 1] is! RecordItem,
             child: (inkRadius) => HistoryRecordRow(
               record: record,
+              recurrence: recurrence,
               now: now,
               onTap: () => onRecordTap(record),
               onLongPress: () => onRecordLongPress(record),

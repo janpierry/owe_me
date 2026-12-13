@@ -235,6 +235,7 @@ void main() {
         () => DebtorBloc(
           loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
+          loadDebtorRecurringOweRecords: loadRecurrences,
           removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
         ),
       )

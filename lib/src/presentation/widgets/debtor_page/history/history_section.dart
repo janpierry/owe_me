@@ -35,6 +35,7 @@ class HistorySection extends StatelessWidget {
           case DebtorMonetaryRecordHistoryLoaded(
             :final monetaryRecordHistory,
             :final expandedMonths,
+            :final recurrences,
           ):
             final now = DateTime.now();
             return HistoryList(
@@ -42,6 +43,7 @@ class HistorySection extends StatelessWidget {
                 monetaryRecordHistory,
                 now: now,
                 expandedMonths: expandedMonths,
+                recurrences: recurrences,
               ),
               now: now,
               onRecordTap: onRecordTap,

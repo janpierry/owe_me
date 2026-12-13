@@ -23,6 +23,7 @@ void initDebtorInjections() {
       () => DebtorBloc(
         loadDebtors: inj(),
         loadDebtorMonetaryRecordHistory: inj(),
+        loadDebtorRecurringOweRecords: inj(),
         removeMonetaryRecordAndUpdateDebtor: inj(),
       ),
     )

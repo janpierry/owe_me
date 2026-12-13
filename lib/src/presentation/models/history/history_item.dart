@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
 
@@ -57,10 +58,14 @@ final class MonthHeader extends HistoryItem {
 final class RecordItem extends HistoryItem {
   final MonetaryRecord record;
 
-  const RecordItem(this.record);
+  /// The recurrence that made [record], when it came from one and it is
+  /// known.
+  final RecurringOweRecord? recurrence;
+
+  const RecordItem(this.record, {this.recurrence});
 
   @override
-  List<Object?> get props => [record];
+  List<Object?> get props => [record, recurrence];
 }
 
 /// An older month folded into one row, without its records; tapping it

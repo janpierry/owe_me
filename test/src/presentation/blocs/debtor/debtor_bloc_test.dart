@@ -5,12 +5,15 @@ import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 
@@ -18,6 +21,9 @@ class MockLoadDebtors extends Mock implements LoadDebtors {}
 
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
+
+class MockLoadDebtorRecurringOweRecords extends Mock
+    implements LoadDebtorRecurringOweRecords {}
 
 class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
     implements RemoveMonetaryRecordAndUpdateDebtor {}
@@ -42,6 +48,7 @@ void main() {
 
   late MockLoadDebtors loadDebtors;
   late MockLoadDebtorMonetaryRecordHistory loadHistory;
+  late MockLoadDebtorRecurringOweRecords loadRecurrences;
   late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
   late DebtorBloc bloc;
 
@@ -53,12 +60,15 @@ void main() {
   setUp(() {
     loadDebtors = MockLoadDebtors();
     loadHistory = MockLoadDebtorMonetaryRecordHistory();
+    loadRecurrences = MockLoadDebtorRecurringOweRecords();
+    when(() => loadRecurrences(any())).thenAnswer((_) async => const Right([]));
     removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     when(() => loadHistory(any())).thenAnswer((_) async => Right([lunch]));
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
     bloc = DebtorBloc(
       loadDebtors: loadDebtors,
       loadDebtorMonetaryRecordHistory: loadHistory,
+      loadDebtorRecurringOweRecords: loadRecurrences,
       removeMonetaryRecordAndUpdateDebtor: removeRecord,
     );
   });
@@ -95,6 +105,72 @@ void main() {
         );
       },
     );
+
+    group('the person\'s recurrences come with the history', () {
+      final streaming = RecurringOweRecord.create(
+        id: 3,
+        debtorId: 1,
+        oweType: OweType.debt,
+        amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+        description: 'Streaming',
+        rule: RecurrenceRule.create(
+          startDate: DateTime(2026, 10, 10),
+          dayOfMonth: 10,
+          occurrences: null,
+        ).asRight(),
+      ).asRight();
+
+      test('with the records', () async {
+        when(() => loadRecurrences(any()))
+            .thenAnswer((_) async => Right([streaming]));
+
+        await openAnasPage();
+
+        expect(
+          bloc.state,
+          DebtorMonetaryRecordHistoryLoaded(
+            monetaryRecordHistory: [lunch],
+            debtor: ana,
+            recurrences: [streaming],
+          ),
+        );
+      });
+
+      test(
+        'with no records left, since their records can all be deleted',
+        () async {
+          when(() => loadHistory(any()))
+              .thenAnswer((_) async => const Right([]));
+          when(() => loadRecurrences(any()))
+              .thenAnswer((_) async => Right([streaming]));
+
+          await openAnasPage();
+
+          expect(
+            bloc.state,
+            DebtorMonetaryRecordHistoryEmpty(recurrences: [streaming]),
+          );
+        },
+      );
+
+      test(
+        'when they can\'t be loaded, the history shows without them',
+        () async {
+          when(() => loadRecurrences(any()))
+              .thenAnswer((_) async => const Left(DefaultFailure('boom')));
+
+          await openAnasPage();
+
+          expect(
+            bloc.state,
+            DebtorMonetaryRecordHistoryLoaded(
+              monetaryRecordHistory: [lunch],
+              debtor: ana,
+            ),
+          );
+        },
+      );
+    });
 
     test('With no records, the history is empty', () async {
       when(() => loadHistory(any())).thenAnswer((_) async => const Right([]));

@@ -47,18 +47,37 @@ final class DebtorMonetaryRecordHistoryLoaded
   /// are always open, so they are never here.
   final Set<YearMonth> expandedMonths;
 
+  /// The person's recurrences, active and ended: the records they made say
+  /// how they repeat, and the "Repetições" entry shows when there is any.
+  final List<RecurringOweRecord> recurrences;
+
   const DebtorMonetaryRecordHistoryLoaded({
     required this.monetaryRecordHistory,
     required this.debtor,
     this.expandedMonths = const {},
+    this.recurrences = const [],
   });
 
   @override
-  List<Object> get props => [monetaryRecordHistory, debtor, expandedMonths];
+  List<Object> get props => [
+    monetaryRecordHistory,
+    debtor,
+    expandedMonths,
+    recurrences,
+  ];
 }
 
+/// No records. The person may still have recurrences, whose records were
+/// all deleted.
 final class DebtorMonetaryRecordHistoryEmpty
-    extends DebtorMonetaryRecordHistoryState {}
+    extends DebtorMonetaryRecordHistoryState {
+  final List<RecurringOweRecord> recurrences;
+
+  const DebtorMonetaryRecordHistoryEmpty({this.recurrences = const []});
+
+  @override
+  List<Object> get props => [recurrences];
+}
 
 final class DebtorMonetaryRecordHistoryError
     extends DebtorMonetaryRecordHistoryState {
