@@ -12,12 +12,17 @@ final class HomeDebtorsInitial extends HomeDebtorsState {}
 final class HomeDebtorsLoading extends HomeDebtorsState {}
 
 final class HomeDebtorsLoaded extends HomeDebtorsState {
+  /// Everyone, in the order the Home lists them: who owes you, from the
+  /// largest balance; whom you owe, from the largest debt; then the settled.
   final List<Debtor> debtors;
 
-  const HomeDebtorsLoaded({required this.debtors});
+  /// The card's totals over [debtors].
+  final HomeSummary summary;
+
+  const HomeDebtorsLoaded({required this.debtors, required this.summary});
 
   @override
-  List<Object> get props => [debtors];
+  List<Object> get props => [debtors, summary];
 }
 
 final class HomeDebtorsError extends HomeDebtorsState {}
