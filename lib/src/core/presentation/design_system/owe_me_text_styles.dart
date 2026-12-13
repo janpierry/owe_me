@@ -154,6 +154,19 @@ abstract final class OweMeTextStyles {
     leadingDistribution: TextLeadingDistribution.even,
   );
 
+  /// Text-only buttons, such as "Usar outro apelido", "Excluir Ana Paula" and
+  /// a dialog's "Cancelar": 15 / 20, weight 600. Not in the proposal's table;
+  /// the artboards draw them a step below [botao].
+  static const TextStyle botaoTexto = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 15,
+    height: 20 / 15,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+    fontVariations: [FontVariation('opsz', 15)],
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
   /// An amount in a list row: [corpo] at weight 600 with tabular figures.
   static const TextStyle valorLinha = TextStyle(
     fontFamily: fontFamily,

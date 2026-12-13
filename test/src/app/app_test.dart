@@ -4,15 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/app/app.dart';
-import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
-
-class MockAddDebtor extends Mock implements AddDebtor {}
 
 void main() {
   final getIt = GetIt.instance;
@@ -22,8 +19,7 @@ void main() {
     when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
 
     getIt.registerFactory<HomeDebtorsBloc>(
-      () =>
-          HomeDebtorsBloc(loadDebtors: loadDebtors, addDebtor: MockAddDebtor()),
+      () => HomeDebtorsBloc(loadDebtors: loadDebtors),
     );
   });
 

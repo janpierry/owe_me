@@ -3,67 +3,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
-class MockAddDebtor extends Mock implements AddDebtor {}
-
 void main() {
-  late MockAddDebtor addDebtor;
+  final ana = Debtor.create(id: 1, nickname: 'Ana').asRight();
+  final julia = Debtor.create(id: 2, nickname: 'Júlia').asRight();
+
+  late MockLoadDebtors loadDebtors;
   late HomeDebtorsBloc bloc;
 
-  setUpAll(() {
-    registerFallbackValue(Debtor.create(nickname: 'Fallback').asRight());
-  });
-
   setUp(() {
-    addDebtor = MockAddDebtor();
-    bloc = HomeDebtorsBloc(
-      loadDebtors: MockLoadDebtors(),
-      addDebtor: addDebtor,
-    );
+    loadDebtors = MockLoadDebtors();
+    when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
+    bloc = HomeDebtorsBloc(loadDebtors: loadDebtors);
   });
 
   tearDown(() => bloc.close());
 
-  group('HomeAddDebtorRequested', () {
-    // Documents current behavior: the add flow has no field-level error state,
-    // so an invalid nickname ends in the generic HomeDebtorsError. The dialog
-    // already runs NicknameRules before dispatching, so this is a defensive
-    // path.
-    test('When the nickname is invalid, it emits HomeDebtorsError and does not save', () async {
+  group('HomeDebtorAdded', () {
+    test('When a person is added from the sheet, it lists them last without loading again', () async {
+      bloc.add(HomeLoadDebtorsRequested());
+      await pumpEventQueue();
+
       final states = expectLater(
         bloc.stream,
-        emitsInOrder([isA<HomeDebtorsLoading>(), isA<HomeDebtorsError>()]),
+        emits(HomeDebtorsLoaded(debtors: [ana, julia])),
       );
-
-      bloc.add(HomeAddDebtorRequested(debtorNickname: 'a' * 51));
+      bloc.add(HomeDebtorAdded(debtor: julia));
 
       await states;
-      verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+      verify(() => loadDebtors()).called(1);
     });
 
-    test('When the nickname is valid, it saves the debtor and emits HomeDebtorsLoaded with it', () async {
-      final newDebtor = Debtor.create(nickname: 'Ana').asRight();
-      final savedDebtor = Debtor.create(id: 1, nickname: 'Ana').asRight();
-      when(() => addDebtor(debtor: any(named: 'debtor')))
-          .thenAnswer((_) async => Right(savedDebtor));
+    test('When a person is added to an empty Home, it lists them', () async {
+      when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+      bloc.add(HomeLoadDebtorsRequested());
+      await pumpEventQueue();
 
       final states = expectLater(
         bloc.stream,
-        emitsInOrder([
-          isA<HomeDebtorsLoading>(),
-          HomeDebtorsLoaded(debtors: [savedDebtor]),
-        ]),
+        emits(HomeDebtorsLoaded(debtors: [julia])),
       );
-
-      bloc.add(const HomeAddDebtorRequested(debtorNickname: 'Ana'));
+      bloc.add(HomeDebtorAdded(debtor: julia));
 
       await states;
-      verify(() => addDebtor(debtor: newDebtor)).called(1);
     });
   });
 }

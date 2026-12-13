@@ -115,4 +115,33 @@ void main() {
       },
     );
   });
+
+  group('nicknamesMatch:', () {
+    test('When two nicknames differ only in case, they match', () {
+      expect(Debtor.nicknamesMatch('ana paula', 'Ana Paula'), isTrue);
+    });
+
+    test(
+      'When two nicknames differ only in surrounding spaces, they match',
+      () {
+        expect(Debtor.nicknamesMatch('  Ana Paula ', 'Ana Paula'), isTrue);
+      },
+    );
+
+    test('When accented letters differ only in case, they match', () {
+      expect(Debtor.nicknamesMatch('ÁLVARO', 'álvaro'), isTrue);
+    });
+
+    test('When two nicknames have different letters, they do not match', () {
+      expect(Debtor.nicknamesMatch('Ana', 'Ana Paula'), isFalse);
+      expect(Debtor.nicknamesMatch('Alvaro', 'Álvaro'), isFalse);
+    });
+
+    test('hasNickname compares the debtor nickname the same way', () {
+      final debtor = Debtor.create(nickname: 'Ana Paula').asRight();
+
+      expect(debtor.hasNickname(' ana PAULA'), isTrue);
+      expect(debtor.hasNickname('Bia'), isFalse);
+    });
+  });
 }

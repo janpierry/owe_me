@@ -1,11 +1,8 @@
 import 'dart:async';
 
-import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/validation/rules/record_amount_rules.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
@@ -25,20 +22,17 @@ part 'record_value_step_state.dart';
 class RecordValueStepBloc
     extends Bloc<RecordValueStepEvent, RecordValueStepState> {
   final LoadDebtors _loadDebtorsUseCase;
-  final AddDebtor _addDebtorUseCase;
 
   RecordValueStepBloc({
     required RecordValueStepSetup setup,
     required LoadDebtors loadDebtors,
-    required AddDebtor addDebtor,
   }) : _loadDebtorsUseCase = loadDebtors,
-       _addDebtorUseCase = addDebtor,
        super(RecordValueStepState.initial(setup)) {
     on<RecordValueStepLoadDebtorsRequested>(_loadDebtors);
     on<RecordValueStepKindChanged>(_changeKind);
     on<RecordValueStepAmountChanged>(_changeAmount);
     on<RecordValueStepDebtorSelected>(_selectDebtor);
-    on<RecordValueStepAddDebtorRequested>(_addDebtor, transformer: droppable());
+    on<RecordValueStepPersonAdded>(_addPerson);
     on<RecordValueStepContinueRequested>(_continue);
   }
 
@@ -113,18 +107,14 @@ class RecordValueStepBloc
     emit(state.copyWith(selectedDebtor: event.debtor));
   }
 
-  FutureOr<void> _addDebtor(
-    RecordValueStepAddDebtorRequested event,
+  /// The "Nova pessoa" sheet already saved the person (#64): list them and
+  /// select them.
+  FutureOr<void> _addPerson(
+    RecordValueStepPersonAdded event,
     Emitter<RecordValueStepState> emit,
   ) async {
     if (!state.canChangePerson) return;
-
-    final saved = await _saveDebtor(event.nickname);
-    if (saved == null) {
-      emit(state.copyWith(addDebtorStatus: FormStatus.error));
-      emit(state.copyWith(addDebtorStatus: FormStatus.initial));
-      return;
-    }
+    final saved = event.debtor;
 
     // Reload rather than append, so the chips keep the order the list has
     // everywhere else.
@@ -140,16 +130,6 @@ class RecordValueStepBloc
         selectedDebtor: _findById(debtors, saved) ?? saved,
       ),
     );
-  }
-
-  /// The saved person, with its id; null if the nickname is invalid or the
-  /// save failed. The dialog validates the nickname first, so in practice
-  /// only the save can fail.
-  Future<Debtor?> _saveDebtor(String nickname) async {
-    final debtor = Debtor.create(nickname: nickname);
-    if (debtor.isLeft()) return null;
-    final response = await _addDebtorUseCase(debtor: debtor.asRight());
-    return response.fold((failure) => null, (saved) => saved);
   }
 
   void _continue(

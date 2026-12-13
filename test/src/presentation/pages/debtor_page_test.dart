@@ -11,17 +11,18 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
-import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/set_owe_record/info_review/set_owe_record_info_review_bloc.dart';
@@ -34,12 +35,12 @@ import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_monetary_record_history/debtor_monetary_record_list_item/debtor_monetary_record_list_item.dart';
+import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
+import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
-
-class MockAddDebtor extends Mock implements AddDebtor {}
 
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
@@ -56,6 +57,9 @@ class MockAddMonetaryRecordAndUpdateDebtor extends Mock
 
 class MockEditMonetaryRecordAndUpdateDebtor extends Mock
     implements EditMonetaryRecordAndUpdateDebtor {}
+
+class MockLoadDebtorRecurringOweRecords extends Mock
+    implements LoadDebtorRecurringOweRecords {}
 
 void main() {
   final getIt = GetIt.instance;
@@ -75,9 +79,10 @@ void main() {
     paymentMethod: PaymentMethod.pix,
   );
 
-  // Stands in for the debtor row in the database: editing overwrites it and
-  // loading the debtors reads it back.
+  // Stands in for the debtor row in the database: editing overwrites it,
+  // deleting removes it, and loading the debtors reads it back.
   late Debtor storedDebtor;
+  late bool storedDebtorDeleted;
   // Stands in for the debtor's records in the database.
   late List<MonetaryRecord> storedRecords;
   late MockEditMonetaryRecordAndUpdateDebtor editMonetaryRecord;
@@ -93,10 +98,13 @@ void main() {
       nickname: 'Ana',
       totalDebt: const Money(cents: 1000),
     ).asRight();
+    storedDebtorDeleted = false;
     storedRecords = [];
 
     final loadDebtors = MockLoadDebtors();
-    when(() => loadDebtors()).thenAnswer((_) async => Right([storedDebtor]));
+    when(
+      () => loadDebtors(),
+    ).thenAnswer((_) async => Right([if (!storedDebtorDeleted) storedDebtor]));
 
     final editDebtor = MockEditDebtor();
     when(() => editDebtor(debtor: any(named: 'debtor')))
@@ -104,6 +112,16 @@ void main() {
           storedDebtor = invocation.namedArguments[#debtor] as Debtor;
           return const Right(null);
         });
+
+    final removeDebtor = MockRemoveDebtor();
+    when(() => removeDebtor(debtor: any(named: 'debtor')))
+        .thenAnswer((_) async {
+          storedDebtorDeleted = true;
+          return const Right(null);
+        });
+
+    final loadRecurrences = MockLoadDebtorRecurringOweRecords();
+    when(() => loadRecurrences(any())).thenAnswer((_) async => const Right([]));
 
     final loadHistory = MockLoadDebtorMonetaryRecordHistory();
     when(() => loadHistory(any()))
@@ -120,25 +138,26 @@ void main() {
 
     getIt
       ..registerFactory<HomeDebtorsBloc>(
-        () => HomeDebtorsBloc(
-          loadDebtors: loadDebtors,
-          addDebtor: MockAddDebtor(),
-        ),
+        () => HomeDebtorsBloc(loadDebtors: loadDebtors),
       )
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
           loadDebtorMonetaryRecordHistory: loadHistory,
-          editDebtor: editDebtor,
-          removeDebtor: MockRemoveDebtor(),
           removeMonetaryRecordAndUpdateDebtor:
               MockRemoveMonetaryRecordAndUpdateDebtor(),
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) => RecordValueStepBloc(
-          setup: setup,
+        (setup, _) =>
+            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+      )
+      ..registerFactory<EditPersonBloc>(
+        () => EditPersonBloc(
+          editDebtor: editDebtor,
+          removeDebtor: removeDebtor,
           loadDebtors: loadDebtors,
-          addDebtor: MockAddDebtor(),
+          loadDebtorMonetaryRecordHistory: loadHistory,
+          loadDebtorRecurringOweRecords: loadRecurrences,
         ),
       )
       ..registerFactory<SetOweRecordInfoReviewBloc>(
@@ -201,19 +220,48 @@ void main() {
   String currency(int cents) =>
       MoneyFormatter.toStringCurrency(Money(cents: cents));
 
-  group('Editing the debtor', () {
+  group('Editing the person', () {
+    /// Taps the pencil in the app bar, which opens the "Editar pessoa" sheet.
+    Future<void> openEditSheet(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Editar pessoa'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the app bar has the pencil instead of the ⋮ menu', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byIcon(Icons.more_vert),
+        ),
+        findsNothing,
+      );
+      await openEditSheet(tester);
+      expect(find.byType(EditPersonSheet), findsOneWidget);
+    });
+
     testWidgets(
-      'When the user renames the debtor and goes back, Home shows the new nickname',
+      'When the user renames the person and goes back, Home shows the new nickname',
       (tester) async {
         await openAnasPage(tester);
 
-        await tester.tap(find.byIcon(Icons.more_vert));
+        await openEditSheet(tester);
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(EditPersonSheet),
+            matching: find.byType(TextField),
+          ),
+          'Bia',
+        );
+        await tester.tap(find.text('Salvar'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Editar devedor'));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextFormField), 'Bia');
-        await tester.tap(find.text('Editar'));
-        await tester.pumpAndSettle();
+
+        expect(find.byType(EditPersonSheet), findsNothing);
+        expect(find.text('Pessoa editada com sucesso'), findsOneWidget);
+        expect(find.byType(DebtorPage), findsOneWidget);
 
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -222,6 +270,48 @@ void main() {
         expect(find.text('Ana'), findsNothing);
       },
     );
+
+    testWidgets(
+      'When the user deletes the person, it returns to Home without them',
+      (tester) async {
+        await openAnasPage(tester);
+
+        await openEditSheet(tester);
+        await tester.tap(find.text('Excluir Ana'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DeletePersonDialog), findsOneWidget);
+        expect(find.text('Excluir Ana?'), findsOneWidget);
+
+        await tester.tap(find.text('Excluir'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DebtorPage), findsNothing);
+        expect(find.byType(HomePage), findsOneWidget);
+        expect(find.text('Pessoa excluída com sucesso'), findsOneWidget);
+        expect(find.text('Ana'), findsNothing);
+        // Home is the only route left: there is nothing to go back to.
+        expect(
+          Navigator.of(tester.element(find.byType(HomePage))).canPop(),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets('Cancelling the delete dialog keeps the person and the sheet', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+
+      await openEditSheet(tester);
+      await tester.tap(find.text('Excluir Ana'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DeletePersonDialog), findsNothing);
+      expect(find.byType(EditPersonSheet), findsOneWidget);
+      expect(storedDebtorDeleted, isFalse);
+    });
   });
 
   group('Editing a debt', () {

@@ -74,4 +74,79 @@ void main() {
       expect(() => dataSource.queryAllDebtors(), throwsException);
     });
   });
+
+  group('nicknameExists', () {
+    /// Makes the debtors table answer the nickname query with [nicknames],
+    /// the rows left after the `where` filter.
+    void givenSavedNicknames(List<String> nicknames) {
+      when(() => mockOweMeDatabase.database)
+          .thenAnswer((_) async => mockDatabase);
+      when(
+        () => mockDatabase.query(
+          DebtorModel.table,
+          columns: any(named: 'columns'),
+          where: any(named: 'where'),
+          whereArgs: any(named: 'whereArgs'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          for (final nickname in nicknames) {'nickname': nickname},
+        ],
+      );
+    }
+
+    test('is true when a saved debtor has the same nickname', () async {
+      givenSavedNicknames(['Bia', 'Ana Paula']);
+
+      expect(await dataSource.nicknameExists('Ana Paula'), isTrue);
+    });
+
+    test('ignores case and surrounding spaces', () async {
+      givenSavedNicknames(['Ana Paula']);
+
+      expect(await dataSource.nicknameExists('  ana PAULA '), isTrue);
+    });
+
+    test('ignores the case of accented letters, which SQLite LOWER() does not fold', () async {
+      givenSavedNicknames(['Álvaro']);
+
+      expect(await dataSource.nicknameExists('ÁLVARO'), isTrue);
+    });
+
+    test('is false when no saved debtor has the nickname', () async {
+      givenSavedNicknames(['Bia', 'Ana Paula']);
+
+      expect(await dataSource.nicknameExists('Ana'), isFalse);
+    });
+
+    test('reads every debtor when no id is excluded', () async {
+      givenSavedNicknames([]);
+
+      await dataSource.nicknameExists('Ana');
+
+      verify(
+        () => mockDatabase.query(
+          DebtorModel.table,
+          columns: ['nickname'],
+          where: null,
+          whereArgs: null,
+        ),
+      ).called(1);
+    });
+
+    test('leaves the excluded debtor out of the query', () async {
+      givenSavedNicknames([]);
+
+      await dataSource.nicknameExists('Ana', excludingId: 7);
+
+      verify(
+        () => mockDatabase.query(
+          DebtorModel.table,
+          columns: ['nickname'],
+          where: 'id != ?',
+          whereArgs: [7],
+        ),
+      ).called(1);
+    });
+  });
 }

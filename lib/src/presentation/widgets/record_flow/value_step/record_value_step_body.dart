@@ -4,6 +4,7 @@ import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
+import 'package:owe_me/src/presentation/containers/new_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
@@ -11,7 +12,6 @@ import 'package:owe_me/src/presentation/widgets/record_flow/record_field_error.d
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_person_chips.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_type_buttons.dart';
-import 'package:owe_me/src/presentation/widgets/shared/set_debtor_dialog.dart';
 
 /// The fields of the record flow's first step, top to bottom: what it was
 /// (the type), how much, and with whom (`AnotarValor`, `AnotarErro`).
@@ -29,15 +29,12 @@ class RecordValueStepBody extends StatelessWidget {
     required this.amountFocusNode,
   });
 
-  Future<void> _showAddDebtorDialog(BuildContext context) {
+  /// The "Nova pessoa" chip: the sheet saves the person, and the step selects
+  /// them right away (#64).
+  Future<void> _addPerson(BuildContext context) async {
     final bloc = context.read<RecordValueStepBloc>();
-    return showDialog(
-      context: context,
-      builder: (context) => SetDebtorDialog(
-        onSetDebtorPressed: (nickname) =>
-            bloc.add(RecordValueStepAddDebtorRequested(nickname: nickname)),
-      ),
-    );
+    final person = await NewPersonSheetContainer.show(context);
+    if (person != null) bloc.add(RecordValueStepPersonAdded(debtor: person));
   }
 
   /// Away from a debt or a payment only when the step allows it: from a
@@ -106,7 +103,7 @@ class RecordValueStepBody extends StatelessWidget {
                         bloc.add(RecordValueStepDebtorSelected(debtor: debtor))
                   : null,
               onAddPressed: state.canChangePerson
-                  ? () => _showAddDebtorDialog(context)
+                  ? () => _addPerson(context)
                   : null,
             ),
           ),

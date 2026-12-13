@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
@@ -10,14 +11,15 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/person_avatar.dart';
-import 'package:owe_me/src/presentation/widgets/shared/set_debtor_dialog.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -43,7 +45,13 @@ void main() {
     addDebtor = MockAddDebtor();
     continued = [];
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana, carlos]));
+    // The "Nova pessoa" chip opens the sheet, which takes its bloc from here.
+    GetIt.instance.registerFactory<NewPersonBloc>(
+      () => NewPersonBloc(addDebtor: addDebtor, loadDebtors: loadDebtors),
+    );
   });
+
+  tearDown(() => GetIt.instance.reset());
 
   Future<void> pumpStep(
     WidgetTester tester, {
@@ -61,11 +69,9 @@ void main() {
         child: MaterialApp(
           theme: OweMeTheme.light,
           home: BlocProvider(
-            create: (_) => RecordValueStepBloc(
-              setup: setup,
-              loadDebtors: loadDebtors,
-              addDebtor: addDebtor,
-            )..add(const RecordValueStepLoadDebtorsRequested()),
+            create: (_) =>
+                RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors)
+                  ..add(const RecordValueStepLoadDebtorsRequested()),
             child: RecordValueStepPage(
               onContinue: (context, result) => continued.add(result),
             ),
@@ -278,15 +284,12 @@ void main() {
       expect(chip.color, palette.acentoFundo);
     });
 
-    testWidgets('"Nova pessoa" adds someone and chooses them', (tester) async {
+    testWidgets('"Nova pessoa" opens the sheet and chooses who it adds', (
+      tester,
+    ) async {
       when(() => addDebtor(debtor: any(named: 'debtor')))
           .thenAnswer((_) async => Right(bia));
-      // With the test font's wide glyphs, the dialog's "Cancelar" and
-      // "Adicionar" overflow its 312 px; they fit with real fonts.
-      await pumpStep(
-        tester,
-        mediaQuery: const MediaQueryData(textScaler: TextScaler.linear(0.75)),
-      );
+      await pumpStep(tester);
       when(() => loadDebtors())
           .thenAnswer((_) async => Right([ana, carlos, bia]));
 
@@ -294,20 +297,49 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(newPersonChip());
       await tester.pumpAndSettle();
-      expect(find.byType(SetDebtorDialog), findsOneWidget);
+      expect(find.byType(NewPersonSheet), findsOneWidget);
       await tester.enterText(
         find.descendant(
-          of: find.byType(SetDebtorDialog),
-          matching: find.byType(TextFormField),
+          of: find.byType(NewPersonSheet),
+          matching: find.byType(TextField),
         ),
         'Bia',
       );
-      await tester.pump(); // "Adicionar" turns on with the text
-      await tester.tap(find.text('Adicionar'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      expect(find.byType(SetDebtorDialog), findsNothing);
+      expect(find.byType(NewPersonSheet), findsNothing);
+      final saved =
+          verify(() => addDebtor(debtor: captureAny(named: 'debtor')))
+                  .captured
+                  .single
+              as Debtor;
+      expect(saved.nickname, 'Bia');
       expect(isChipSelected(tester, 'Bia'), isTrue);
+    });
+
+    testWidgets('closing "Nova pessoa" keeps the chosen person', (
+      tester,
+    ) async {
+      await pumpStep(tester, setup: RecordValueStepSetup(debtor: ana));
+
+      await tester.ensureVisible(newPersonChip());
+      await tester.pumpAndSettle();
+      await tester.tap(newPersonChip());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NewPersonSheet),
+          matching: find.byTooltip('Fechar'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NewPersonSheet), findsNothing);
+      verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+      await tester.ensureVisible(find.text('Ana Paula', skipOffstage: false));
+      await tester.pumpAndSettle();
+      expect(isChipSelected(tester, 'Ana Paula'), isTrue);
     });
 
     testWidgets('a saved record keeps its person: no other chip, no "Nova '

@@ -1,5 +1,6 @@
 import 'package:owe_me/src/data/data_sources/owe_me_data_base.dart';
 import 'package:owe_me/src/data/models/debtor_model.dart';
+import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:sqflite/sqflite.dart';
 
 abstract class DebtorDataSource {
@@ -7,6 +8,10 @@ abstract class DebtorDataSource {
   Future<int> insertDebtor(DebtorModel debtor);
   Future<void> updateDebtor(DebtorModel debtor);
   Future<void> deleteDebtor(int debtorId);
+
+  /// Whether a saved debtor other than [excludingId] has [nickname], compared
+  /// as [Debtor.nicknamesMatch] does.
+  Future<bool> nicknameExists(String nickname, {int? excludingId});
 }
 
 class DebtorDataSourceImpl implements DebtorDataSource {
@@ -50,5 +55,22 @@ class DebtorDataSourceImpl implements DebtorDataSource {
   Future<void> deleteDebtor(int debtorId) async {
     final db = await _oweMeDatabase.database;
     await db.delete(DebtorModel.table, where: 'id = ?', whereArgs: [debtorId]);
+  }
+
+  @override
+  Future<bool> nicknameExists(String nickname, {int? excludingId}) async {
+    final db = await _oweMeDatabase.database;
+    // The comparison runs in Dart, not in SQL: SQLite's LOWER() and NOCASE
+    // fold only ASCII letters, so "ÁLVARO" would not match "Álvaro". The table
+    // holds a few dozen people at most, so reading their nicknames is cheap.
+    final rows = await db.query(
+      DebtorModel.table,
+      columns: ['nickname'],
+      where: excludingId == null ? null : 'id != ?',
+      whereArgs: excludingId == null ? null : [excludingId],
+    );
+    return rows.any(
+      (row) => Debtor.nicknamesMatch(row['nickname'] as String, nickname),
+    );
   }
 }

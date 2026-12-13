@@ -74,6 +74,7 @@ void main() {
       OweMeTextStyles.secundario,
       OweMeTextStyles.legenda,
       OweMeTextStyles.botao,
+      OweMeTextStyles.botaoTexto,
       OweMeTextStyles.valorLinha,
       OweMeTextStyles.valorSecundario,
     ];
@@ -97,5 +98,6 @@ void main() {
     expectSize(OweMeTextStyles.rotulo, 14, 20);
     expectSize(OweMeTextStyles.secundario, 13, 18);
     expectSize(OweMeTextStyles.legenda, 12, 16);
+    expectSize(OweMeTextStyles.botaoTexto, 15, 20);
   });
 }

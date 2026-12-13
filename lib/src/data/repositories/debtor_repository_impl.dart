@@ -55,6 +55,23 @@ class DebtorRepositoryImpl implements DebtorRepository {
   }
 
   @override
+  Future<Either<Failure, bool>> nicknameExists(
+    String nickname, {
+    int? excludingId,
+  }) async {
+    try {
+      final exists = await _debtorDataSource.nicknameExists(
+        nickname,
+        excludingId: excludingId,
+      );
+      return Right(exists);
+    } on Exception catch (e) {
+      //TODO: handle specific Failures
+      return Left(DefaultFailure(e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Failure, void>> removeDebtor(Debtor debtor) async {
     try {
       final debtorId = debtor.id;

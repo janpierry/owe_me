@@ -52,6 +52,20 @@ class Debtor extends Equatable {
     );
   }
 
+  /// Whether [nickname] names this same person. See [nicknamesMatch].
+  bool hasNickname(String nickname) => nicknamesMatch(this.nickname, nickname);
+
+  /// Whether two nicknames name the same person: they are compared ignoring
+  /// case and surrounding spaces, so "ana paula " matches "Ana Paula" (#44).
+  /// Accents still count: "Alvaro" and "Álvaro" are different nicknames.
+  static bool nicknamesMatch(String a, String b) {
+    return _comparableNickname(a) == _comparableNickname(b);
+  }
+
+  static String _comparableNickname(String nickname) {
+    return nickname.trim().toLowerCase();
+  }
+
   // copyWith re-validates through [create] so no mutation can produce a broken
   // entity (the always-valid invariant). Returns Either accordingly.
   Either<DebtorValidationFailure, Debtor> copyWith({
