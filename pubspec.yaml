@@ -37,3 +37,10 @@ dev_dependencies:
 flutter:
 
   uses-material-design: true
+
+  # Inter as one variable font (weight and optical-size axes), bundled so the
+  # app works offline. License: assets/fonts/OFL.txt.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: "assets/fonts/Inter[opsz,wght].ttf"
