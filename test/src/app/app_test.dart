@@ -57,6 +57,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Selecione uma data'), findsOneWidget);
+
       await tester.tap(find.byType(OweMeDatePicker));
       await tester.pumpAndSettle();
 
