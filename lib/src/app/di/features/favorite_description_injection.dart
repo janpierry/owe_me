@@ -7,7 +7,6 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_fa
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/set_owe_record/description_step/set_owe_record_description_step_bloc.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
 
 void initFavoriteDescriptionInjections() {
@@ -28,14 +27,6 @@ void initFavoriteDescriptionInjections() {
       loadDebtorFavoriteCredits: inj(),
       addFavoriteDescription: inj(),
       removeFavoriteDescription: inj(),
-    ),
-  );
-
-  inj.registerFactory<SetOweRecordDescriptionStepBloc>(
-    () => SetOweRecordDescriptionStepBloc(
-      addFavoriteDescription: inj(),
-      loadDebtorFavoriteDebts: inj(),
-      loadDebtorFavoriteCredits: inj(),
     ),
   );
 
