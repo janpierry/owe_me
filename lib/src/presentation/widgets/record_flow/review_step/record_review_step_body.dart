@@ -10,12 +10,14 @@ import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_r
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
 
 /// The record flow's review, top to bottom: the card with the person, type
 /// and amount, the description and "Quando", then the balance before and
 /// after (`AnotarResumo`, `EditarRegistro`). A payment has "Como" (Pix |
 /// Dinheiro) in place of the description, and "Saldo inteiro" under an
-/// amount that settles the balance (`AnotarResumoPagou`).
+/// amount that settles the balance (`AnotarResumoPagou`). A record a
+/// recurrence created starts with a note about it (`EditarOcorrencia`).
 ///
 /// It scrolls when the text is large. Leaving the step to change a field is
 /// the page's job, through [onValueTap], [onDescriptionTap] and
@@ -29,6 +31,9 @@ class RecordReviewStepBody extends StatelessWidget {
   /// The "Repetir" row, shown for a new debt or credit.
   final VoidCallback onRepeatTap;
 
+  /// "Editar a repetição", in the note of a record a recurrence created.
+  final VoidCallback onEditSourceRecurrence;
+
   const RecordReviewStepBody({
     super.key,
     required this.state,
@@ -36,6 +41,7 @@ class RecordReviewStepBody extends StatelessWidget {
     required this.onDescriptionTap,
     required this.onOtherDatePressed,
     required this.onRepeatTap,
+    required this.onEditSourceRecurrence,
   });
 
   @override
@@ -44,6 +50,7 @@ class RecordReviewStepBody extends StatelessWidget {
     final debtor = state.debtor;
     final preview = state.balancePreview;
     final recurrence = state.recurrence;
+    final sourceRecurrence = state.setup.sourceRecurrence;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -55,6 +62,13 @@ class RecordReviewStepBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (sourceRecurrence != null) ...[
+            SourceRecurrenceNote(
+              recurrence: sourceRecurrence,
+              onEditRecurrence: onEditSourceRecurrence,
+            ),
+            const SizedBox(height: OweMeSpacing.s20),
+          ],
           RecordSummaryCard(
             sections: [
               RecordReviewValueRow(

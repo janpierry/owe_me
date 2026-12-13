@@ -8,7 +8,7 @@ import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/presentation/blocs/recurring_records/recurring_records_bloc.dart';
 import 'package:owe_me/src/presentation/containers/recurring_records/edit_recurring_record_container.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
-import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
+import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_list_row.dart';
 import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
@@ -26,23 +26,16 @@ class RecurringRecordsPage extends StatelessWidget {
     RecurringOweRecord recurrence,
   ) async {
     final bloc = context.read<RecurringRecordsBloc>();
-    final outcome = await EditRecurringRecordContainer.open(
+    final result = await EditRecurringRecordContainer.open(
       context,
       recurrence: recurrence,
       debtor: bloc.state.debtor,
     );
-    if (outcome == null || bloc.isClosed || !context.mounted) return;
+    if (result == null || bloc.isClosed || !context.mounted) return;
     bloc.add(const RecurringRecordsLoadRequested());
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(switch (outcome) {
-            RecurrenceEditOutcome.saved => 'Repetição salva',
-            RecurrenceEditOutcome.ended => 'Repetição encerrada',
-          }),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(result.message)));
   }
 
   @override

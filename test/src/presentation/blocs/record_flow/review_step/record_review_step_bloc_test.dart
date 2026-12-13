@@ -32,6 +32,8 @@ import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.da
 import 'package:owe_me/src/presentation/models/record_flow/record_repetition.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
 
 class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
@@ -166,12 +168,14 @@ void main() {
     Debtor? debtor,
     RecordDraft? recordDraft,
     MonetaryRecord? recordToEdit,
+    RecurringOweRecord? sourceRecurrence,
   }) async {
     bloc = RecordReviewStepBloc(
       setup: RecordReviewStepSetup(
         debtor: debtor ?? ana,
         draft: recordDraft ?? draft(),
         recordToEdit: recordToEdit,
+        sourceRecurrence: sourceRecurrence,
       ),
       addMonetaryRecordAndUpdateDebtor: addRecord,
       editMonetaryRecordAndUpdateDebtor: editRecord,
@@ -1262,6 +1266,63 @@ void main() {
         expect(bloc.state.saveStatus, FormStatus.error);
         expect(bloc.state.isSaving, isFalse);
       });
+    });
+  });
+
+  group('a record a recurrence created (EditarOcorrencia)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 3,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+    final renamed = streaming
+        .edit(
+          amount: streaming.amount,
+          description: 'Netflix',
+          dayOfMonth: 12,
+          occurrences: null,
+        )
+        .asRight();
+
+    test('keeps its recurrence, and can\'t repeat', () async {
+      await openStep(
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+        sourceRecurrence: streaming,
+      );
+
+      expect(bloc.state.setup.sourceRecurrence, streaming);
+      expect(bloc.state.canRepeat, isFalse);
+    });
+
+    test('the recurrence edited from the note replaces it', () async {
+      await openStep(
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+        sourceRecurrence: streaming,
+      );
+
+      await send(RecordReviewStepSourceRecurrenceEdited(recurrence: renamed));
+
+      expect(bloc.state.setup.sourceRecurrence, renamed);
+      // The record being edited stays as it was.
+      expect(bloc.state.setup.recordToEdit, cinema);
+    });
+
+    test('ignored for a record of no recurrence', () async {
+      await openEdit();
+
+      await send(RecordReviewStepSourceRecurrenceEdited(recurrence: renamed));
+
+      expect(bloc.state.setup.sourceRecurrence, isNull);
     });
   });
 }

@@ -12,6 +12,7 @@ import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 
 /// A person's page: their balance, their history by month, and "Anotar"
 /// with them preselected (`docs/design/proposta.md` §3.1 and §5, "Pessoa").
@@ -69,13 +70,35 @@ class DebtorPage extends StatelessWidget {
     MonetaryRecord record,
   ) async {
     final bloc = context.read<DebtorBloc>();
+    final sourceRecurrence = _sourceRecurrenceOf(bloc.state, record);
     final result = await RecordFlow.editRecord(
       context,
       record: record,
       debtor: person,
+      sourceRecurrence: sourceRecurrence,
     );
-    if (result == null) return;
+    if (result == null) {
+      // Its recurrence may have been edited or ended from the review.
+      if (sourceRecurrence != null && !bloc.isClosed) {
+        bloc.add(const DebtorRefreshRequested());
+      }
+      return;
+    }
     _refresh(bloc, result.debtor);
+  }
+
+  /// The recurrence [record] came from, among the ones the history loaded.
+  RecurringOweRecord? _sourceRecurrenceOf(
+    DebtorState state,
+    MonetaryRecord record,
+  ) {
+    if (record is! OweRecord) return null;
+    final id = record.recurrenceId;
+    if (id == null || state is! DebtorMonetaryRecordHistoryLoaded) return null;
+    for (final recurrence in state.recurrences) {
+      if (recurrence.id == id) return recurrence;
+    }
+    return null;
   }
 
   /// Opens [person]'s "Repetições" (`PessoaRepeticoes`). Back here, the

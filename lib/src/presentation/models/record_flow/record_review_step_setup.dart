@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 
@@ -21,10 +22,16 @@ final class RecordReviewStepSetup extends Equatable {
   /// indicator, and the button "Salvar".
   final MonetaryRecord? recordToEdit;
 
+  /// The recurrence [recordToEdit] came from, if any: the step says the
+  /// edit changes this record only, and links to the recurrence
+  /// (`EditarOcorrencia`).
+  final RecurringOweRecord? sourceRecurrence;
+
   const RecordReviewStepSetup({
     required this.debtor,
     required this.draft,
     this.recordToEdit,
+    this.sourceRecurrence,
   });
 
   bool get isEditingRecord => recordToEdit != null;
@@ -34,14 +41,19 @@ final class RecordReviewStepSetup extends Equatable {
     PaymentRecordDraft() => RecordKind.theyPaidMe,
   };
 
-  RecordReviewStepSetup copyWith({Debtor? debtor, RecordDraft? draft}) {
+  RecordReviewStepSetup copyWith({
+    Debtor? debtor,
+    RecordDraft? draft,
+    RecurringOweRecord? sourceRecurrence,
+  }) {
     return RecordReviewStepSetup(
       debtor: debtor ?? this.debtor,
       draft: draft ?? this.draft,
       recordToEdit: recordToEdit,
+      sourceRecurrence: sourceRecurrence ?? this.sourceRecurrence,
     );
   }
 
   @override
-  List<Object?> get props => [debtor, draft, recordToEdit];
+  List<Object?> get props => [debtor, draft, recordToEdit, sourceRecurrence];
 }

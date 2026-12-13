@@ -64,6 +64,7 @@ import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_moneta
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
 
 class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
@@ -1207,6 +1208,59 @@ void main() {
 
       expect(find.byType(RecurringRecordsPage), findsNothing);
       verify(() => loadRecurrences(any())).called(1);
+    });
+  });
+
+  group('editing a record a recurrence created (EditarOcorrencia)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 3,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+
+    testWidgets('the review says where the record came from', (tester) async {
+      final now = DateTime.now();
+      storedRecords = [
+        OweRecord.create(
+          id: 9,
+          amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+          description: 'Streaming',
+          date: DateTime(now.year, now.month, now.day),
+          oweType: OweType.debt,
+          recurrenceId: 3,
+          recurrencePeriod: YearMonth(now.year, now.month),
+        ).asRight(),
+      ];
+      storedRecurrences = [streaming];
+      await openAnasPage(tester);
+
+      await openRecord(tester, 'Streaming');
+
+      expect(find.byType(RecordReviewStepPage), findsOneWidget);
+      expect(find.byType(SourceRecurrenceNote), findsOneWidget);
+      expect(
+        find.textContaining('veio da repetição', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a record of no recurrence opens with no note', (tester) async {
+      storedRecords = [lunchDebt];
+      storedRecurrences = [streaming];
+      await openAnasPage(tester);
+
+      await openRecord(tester, 'Almoço');
+
+      expect(find.byType(RecordReviewStepPage), findsOneWidget);
+      expect(find.byType(SourceRecurrenceNote), findsNothing);
     });
   });
 }

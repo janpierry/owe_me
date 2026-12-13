@@ -53,6 +53,20 @@ import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_p
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/edit_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/end_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
+import 'package:owe_me/src/presentation/blocs/edit_recurring_record/edit_recurring_record_bloc.dart';
+import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
+
+class MockEditRecurringOweRecord extends Mock
+    implements EditRecurringOweRecord {}
+
+class MockEndRecurringOweRecord extends Mock implements EndRecurringOweRecord {}
 
 class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
@@ -201,6 +215,7 @@ void main() {
     Debtor? debtor,
     RecordDraft? recordDraft,
     MonetaryRecord? recordToEdit,
+    RecurringOweRecord? sourceRecurrence,
   }) async {
     tester.view
       ..physicalSize = screen
@@ -211,6 +226,7 @@ void main() {
       debtor: debtor ?? ana,
       draft: recordDraft ?? draft(),
       recordToEdit: recordToEdit,
+      sourceRecurrence: sourceRecurrence,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -982,6 +998,177 @@ void main() {
       );
 
       expect(repeatRow, findsNothing);
+    });
+  });
+
+  group('a record a recurrence created (EditarOcorrencia)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 3,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+    final december = OweRecord.create(
+      id: 9,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      date: DateTime(2026, 12, 10),
+      oweType: OweType.debt,
+      recurrenceId: 3,
+      recurrencePeriod: YearMonth(2026, 12),
+    ).asRight();
+    const note =
+        'Esta anotação veio da repetição Streaming (todo dia 10). Mudar aqui '
+        'vale só para ela.';
+
+    Future<void> pumpOccurrence(
+      WidgetTester tester, {
+      RecurringOweRecord? sourceRecurrence,
+    }) => pumpStep(
+      tester,
+      recordDraft: OweRecordDraft.fromEntity(december),
+      recordToEdit: december,
+      sourceRecurrence: sourceRecurrence ?? streaming,
+    );
+
+    testWidgets('a note above the card names the recurrence, in bold, and '
+        'says the edit is for this record only', (tester) async {
+      await pumpOccurrence(tester);
+
+      final noteFinder = find.byType(SourceRecurrenceNote);
+      expect(noteFinder, findsOneWidget);
+      expect(find.text(note, findRichText: true), findsOneWidget);
+      final rich = tester.widget<RichText>(
+        find.descendant(
+          of: noteFinder,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().startsWith('Esta anotação'),
+          ),
+        ),
+      );
+      TextSpan? name;
+      rich.text.visitChildren((span) {
+        if (span is TextSpan && span.text == 'Streaming') name = span;
+        return name == null;
+      });
+      expect(name?.style?.fontWeight, FontWeight.w600);
+      expect(find.text('Editar a repetição'), findsOneWidget);
+      // Above the card.
+      expect(
+        tester.getTopLeft(noteFinder).dy,
+        lessThan(tester.getTopLeft(find.byType(RecordSummaryCard)).dy),
+      );
+    });
+
+    testWidgets('one with no description is "uma repetição"', (tester) async {
+      final unnamed = streaming
+          .edit(
+            amount: streaming.amount,
+            description: null,
+            dayOfMonth: 10,
+            occurrences: null,
+          )
+          .asRight();
+
+      await pumpOccurrence(tester, sourceRecurrence: unnamed);
+
+      expect(
+        find.text(
+          'Esta anotação veio de uma repetição (todo dia 10). Mudar aqui vale '
+          'só para ela.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an ended recurrence can\'t be edited: no link', (
+      tester,
+    ) async {
+      await pumpOccurrence(
+        tester,
+        sourceRecurrence: streaming.end(DateTime(2026, 12, 11)).asRight(),
+      );
+
+      expect(find.byType(SourceRecurrenceNote), findsOneWidget);
+      expect(find.text('Editar a repetição'), findsNothing);
+    });
+
+    testWidgets('a record of no recurrence has no note', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      expect(find.byType(SourceRecurrenceNote), findsNothing);
+    });
+
+    testWidgets('"Editar a repetição" opens it; saved, the note follows', (
+      tester,
+    ) async {
+      final editRecurrence = MockEditRecurringOweRecord();
+      final renamed = streaming
+          .edit(
+            amount: streaming.amount,
+            description: 'Netflix',
+            dayOfMonth: 12,
+            occurrences: null,
+          )
+          .asRight();
+      registerFallbackValue(streaming);
+      registerFallbackValue(streaming.amount);
+      when(
+        () => editRecurrence(
+          recurrence: any(named: 'recurrence'),
+          amount: any(named: 'amount'),
+          description: any(named: 'description'),
+          dayOfMonth: any(named: 'dayOfMonth'),
+          occurrences: any(named: 'occurrences'),
+        ),
+      ).thenAnswer((_) async => Right(renamed));
+      getIt.registerFactoryParam<
+        EditRecurringRecordBloc,
+        RecurringOweRecord,
+        void
+      >(
+        (recurrence, _) => EditRecurringRecordBloc(
+          recurrence: recurrence,
+          editRecurringOweRecord: editRecurrence,
+          endRecurringOweRecord: MockEndRecurringOweRecord(),
+          now: () => now,
+        ),
+      );
+      await pumpOccurrence(tester);
+
+      await tester.tap(find.text('Editar a repetição'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditRecurringRecordPage), findsOneWidget);
+
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EditRecurringRecordPage), findsNothing);
+      expect(find.text('Repetição salva'), findsOneWidget);
+      expect(
+        find.text(
+          'Esta anotação veio da repetição Netflix (todo dia 12). Mudar aqui '
+          'vale só para ela.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      // The record itself is untouched.
+      expect(saved, isEmpty);
     });
   });
 }

@@ -10,6 +10,7 @@ import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/presentation/blocs/edit_recurring_record/edit_recurring_record_bloc.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
 import 'package:owe_me/src/presentation/validation_mappers/description_validation_mapper.dart';
 import 'package:owe_me/src/presentation/validation_mappers/recurrence_validation_mapper.dart';
@@ -22,22 +23,13 @@ import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_inf
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area.dart';
 
-/// What "Editar repetição" did, handed back to the page that opened it.
-enum RecurrenceEditOutcome {
-  /// "Salvar": the new terms apply from the next record.
-  saved,
-
-  /// "Encerrar": no more records.
-  ended,
-}
-
 /// "Editar repetição" (`EditarRepeticao`, `docs/design/proposta.md` §3.7 C):
 /// the amount (with "Antes: R$ X"), the description, the day of the month
 /// and "Até quando" of an active recurrence. A note says the changes start
 /// at the next record and the ones already created keep their amount.
 ///
 /// "Salvar" saves the new terms; "Encerrar" asks, then ends it. Either one
-/// closes the page with its [RecurrenceEditOutcome].
+/// closes the page with its [RecurrenceEditResult].
 class EditRecurringRecordPage extends StatefulWidget {
   /// Whose recurrence it is, for the header ("Ana Paula · Me deve").
   final Debtor debtor;
@@ -73,9 +65,9 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
   void _listen(BuildContext context, EditRecurringRecordState state) {
     switch (state.status) {
       case EditRecurringRecordStatus.saved:
-        Navigator.of(context).pop(RecurrenceEditOutcome.saved);
+        Navigator.of(context).pop(RecurrenceSaved(state.result!));
       case EditRecurringRecordStatus.ended:
-        Navigator.of(context).pop(RecurrenceEditOutcome.ended);
+        Navigator.of(context).pop(RecurrenceEnded(state.result!));
       case EditRecurringRecordStatus.saveFailed:
         _showSnackBar(context, 'Não foi possível salvar a repetição.');
       case EditRecurringRecordStatus.endFailed:

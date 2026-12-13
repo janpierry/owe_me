@@ -15,6 +15,8 @@ import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.d
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_step_body.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/repeat_record_sheet.dart';
+import 'package:owe_me/src/presentation/containers/recurring_records/edit_recurring_record_container.dart';
+import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 
 /// Where the step leads once the record is saved.
 typedef RecordReviewStepSaved = void Function(
@@ -158,6 +160,27 @@ class RecordReviewStepPage extends StatelessWidget {
     bloc.add(RecordReviewStepDatePicked(date: picked));
   }
 
+  /// "Editar a repetição", from the note of a record a recurrence created
+  /// (`EditarOcorrencia`): opens the recurrence; back here, the note reads
+  /// it as saved.
+  Future<void> _editSourceRecurrence(BuildContext context) async {
+    final bloc = context.read<RecordReviewStepBloc>();
+    final source = bloc.state.setup.sourceRecurrence;
+    if (source == null) return;
+    final result = await EditRecurringRecordContainer.open(
+      context,
+      recurrence: source,
+      debtor: bloc.state.debtor,
+    );
+    if (result == null || bloc.isClosed || !context.mounted) return;
+    bloc.add(
+      RecordReviewStepSourceRecurrenceEdited(recurrence: result.recurrence),
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.message)));
+  }
+
   /// "Repetir": the sheet with the three choices (`AnotarRepeticao`).
   Future<void> _chooseRepetition(BuildContext context) async {
     final bloc = context.read<RecordReviewStepBloc>();
@@ -202,6 +225,7 @@ class RecordReviewStepPage extends StatelessWidget {
                   onDescriptionTap: () => _changeDescription(context),
                   onOtherDatePressed: () => _pickDate(context),
                   onRepeatTap: () => _chooseRepetition(context),
+                  onEditSourceRecurrence: () => _editSourceRecurrence(context),
                 ),
               ),
               RecordFlowFooter(

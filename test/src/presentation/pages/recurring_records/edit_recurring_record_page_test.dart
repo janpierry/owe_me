@@ -19,6 +19,7 @@ import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/blocs/edit_recurring_record/edit_recurring_record_bloc.dart';
 import 'package:owe_me/src/presentation/containers/recurring_records/edit_recurring_record_container.dart';
+import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/end_recurrence_dialog.dart';
@@ -102,7 +103,7 @@ void main() {
   tearDown(() => getIt.reset());
 
   /// What the page closed with, once it did.
-  late RecurrenceEditOutcome? outcome;
+  late RecurrenceEditResult? outcome;
 
   Future<void> openPage(WidgetTester tester) async {
     outcome = null;
@@ -231,7 +232,7 @@ void main() {
             as RecordAmount;
     expect(amount.value, const Money(cents: 1800));
     expect(find.byType(EditRecurringRecordPage), findsNothing);
-    expect(outcome, RecurrenceEditOutcome.saved);
+    expect(outcome, isA<RecurrenceSaved>());
   });
 
   testWidgets('a day out of range is refused with its message', (tester) async {
@@ -306,7 +307,8 @@ void main() {
       verify(() => endRecurrence(recurrence: streaming, today: today))
           .called(1);
       expect(find.byType(EditRecurringRecordPage), findsNothing);
-      expect(outcome, RecurrenceEditOutcome.ended);
+      expect(outcome, isA<RecurrenceEnded>());
+      expect(outcome!.recurrence.hasEnded, isTrue);
     });
   });
 }

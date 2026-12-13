@@ -107,6 +107,7 @@ class RecordReviewStepBloc
     on<RecordReviewStepValueChanged>(_changeValue);
     on<RecordReviewStepDescriptionChanged>(_changeDescription);
     on<RecordReviewStepRepetitionChosen>(_chooseRepetition);
+    on<RecordReviewStepSourceRecurrenceEdited>(_updateSourceRecurrence);
     // A second tap while the first is saving would save the text twice.
     on<RecordReviewStepStarPressed>(_toggleStar, transformer: droppable());
     on<RecordReviewStepUndoRequested>(_undo, transformer: droppable());
@@ -375,6 +376,18 @@ class RecordReviewStepBloc
   }
 
   /// "Pronto" in the "Repetir" sheet. Only a new debt or credit repeats.
+  void _updateSourceRecurrence(
+    RecordReviewStepSourceRecurrenceEdited event,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    if (state.setup.sourceRecurrence == null) return;
+    emit(
+      state.copyWith(
+        setup: state.setup.copyWith(sourceRecurrence: event.recurrence),
+      ),
+    );
+  }
+
   void _chooseRepetition(
     RecordReviewStepRepetitionChosen event,
     Emitter<RecordReviewStepState> emit,
