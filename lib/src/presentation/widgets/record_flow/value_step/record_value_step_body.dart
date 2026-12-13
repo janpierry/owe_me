@@ -98,7 +98,10 @@ class RecordValueStepBody extends StatelessWidget {
                   amount: state.amount.value,
                   hasError: amountError != null,
                   focusNode: amountFocusNode,
-                  autofocus: true,
+                  // While the people load, the step doesn't know yet whether
+                  // the name comes next, which sets the keyboard's key: the
+                  // page focuses the amount once they have loaded.
+                  autofocus: state.debtorsStatus != FormStatus.loading,
                   onChanged: (amount) =>
                       bloc.add(RecordValueStepAmountChanged(amount: amount)),
                   // In the first record the name comes next; the name's ✓

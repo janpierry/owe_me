@@ -670,6 +670,17 @@ void main() {
         tester.widget<TextField>(nameField()).textInputAction,
         TextInputAction.done,
       );
+      // What the keyboard was opened with: the amount takes the focus once
+      // the step knows nobody is there, since a keyboard already open keeps
+      // the key it was opened with.
+      expect(
+        tester.widget<TextField>(amountText()).focusNode!.hasFocus,
+        isTrue,
+      );
+      expect(
+        tester.testTextInput.setClientArgs!['inputAction'],
+        'TextInputAction.next',
+      );
 
       await tester.enterText(amountText(), '15000');
       await tester.testTextInput.receiveAction(TextInputAction.next);

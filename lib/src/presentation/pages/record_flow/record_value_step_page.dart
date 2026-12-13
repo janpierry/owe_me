@@ -75,14 +75,36 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
     }
   }
 
+  /// Whether the people just loaded, or failed to. The amount waits for that
+  /// to take the focus: a keyboard keeps the key it was opened with, and in
+  /// the first record that key moves on to the name.
+  static bool _peopleLoaded(
+    RecordValueStepState previous,
+    RecordValueStepState current,
+  ) =>
+      previous.debtorsStatus == FormStatus.loading &&
+      current.debtorsStatus != FormStatus.loading;
+
   @override
   Widget build(BuildContext context) {
-    // The focus goes back to the amount, so typing fills it in: a tap other
-    // than a finger's (a mouse's, a stylus's) took it away. With an amount
-    // typed, the focus and the keyboard stay as they are.
-    return BlocListener<RecordValueStepBloc, RecordValueStepState>(
-      listenWhen: _personChosenBeforeAmount,
-      listener: (context, state) => _amountFocusNode.requestFocus(),
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<RecordValueStepBloc, RecordValueStepState>(
+          listenWhen: _peopleLoaded,
+          // After the frame that builds the field with its key.
+          listener: (context, state) =>
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _amountFocusNode.requestFocus();
+              }),
+        ),
+        // The focus goes back to the amount, so typing fills it in: a tap
+        // other than a finger's (a mouse's, a stylus's) took it away. With an
+        // amount typed, the focus and the keyboard stay as they are.
+        BlocListener<RecordValueStepBloc, RecordValueStepState>(
+          listenWhen: _personChosenBeforeAmount,
+          listener: (context, state) => _amountFocusNode.requestFocus(),
+        ),
+      ],
       child: BlocConsumer<RecordValueStepBloc, RecordValueStepState>(
         listenWhen: (previous, current) => previous.status != current.status,
         listener: _listen,
