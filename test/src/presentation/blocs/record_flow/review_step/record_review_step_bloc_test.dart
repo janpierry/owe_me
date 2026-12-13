@@ -9,17 +9,19 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
@@ -46,6 +48,8 @@ class MockAddFavoriteDescription extends Mock
 
 class MockRemoveFavoriteDescription extends Mock
     implements RemoveFavoriteDescription {}
+
+class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 
 class FakeFavoriteDescription extends Fake implements FavoriteDescription {}
 
@@ -99,6 +103,7 @@ void main() {
   late MockLoadDebtorFavoriteCredits loadFavoriteCredits;
   late MockAddFavoriteDescription addFavorite;
   late MockRemoveFavoriteDescription removeFavorite;
+  late MockLoadLastPaymentMethod loadLastPaymentMethod;
   late DateTime clock;
   late RecordReviewStepBloc bloc;
   late List<RecordReviewStepState> states;
@@ -125,6 +130,9 @@ void main() {
         .thenAnswer((_) async => const Right([]));
     when(() => removeFavorite(any()))
         .thenAnswer((_) async => const Right(null));
+    loadLastPaymentMethod = MockLoadLastPaymentMethod();
+    when(() => loadLastPaymentMethod())
+        .thenAnswer((_) async => const Right(PaymentMethod.cash));
   });
 
   tearDown(() async {
@@ -147,11 +155,11 @@ void main() {
   }
 
   /// Opens the step as the container does: builds the bloc from a setup and
-  /// asks for the favorites.
+  /// tells it it opened.
   Future<void> openStep({
     Debtor? debtor,
-    OweRecordDraft? recordDraft,
-    OweRecord? recordToEdit,
+    RecordDraft? recordDraft,
+    MonetaryRecord? recordToEdit,
   }) async {
     bloc = RecordReviewStepBloc(
       setup: RecordReviewStepSetup(
@@ -165,11 +173,12 @@ void main() {
       loadDebtorFavoriteCredits: loadFavoriteCredits,
       addFavoriteDescription: addFavorite,
       removeFavoriteDescription: removeFavorite,
+      loadLastPaymentMethod: loadLastPaymentMethod,
       now: () => clock,
     );
     states = [];
     statesSubscription = bloc.stream.listen(states.add);
-    bloc.add(const RecordReviewStepFavoritesRequested());
+    bloc.add(const RecordReviewStepOpened());
     await pumpEventQueue();
   }
 
@@ -423,7 +432,7 @@ void main() {
       expect(bloc.state.debtor, bia);
       expect(bloc.state.kind, RecordKind.iOweThem);
       expect(bloc.state.setup.draft.amount, const Money(cents: 5000));
-      expect(bloc.state.setup.draft.description, 'Almoço');
+      expect(bloc.state.description, 'Almoço');
       expect(
         bloc.state.balancePreview,
         const BalancePreview(
@@ -734,7 +743,7 @@ void main() {
       await send(const RecordReviewStepDescriptionChanged(description: '  '));
 
       expect(bloc.state.description, isNull);
-      expect(bloc.state.setup.draft.description, isNull);
+      expect((bloc.state.setup.draft as OweRecordDraft).description, isNull);
     });
 
     test('a new person from the first step loads their favorites', () async {
@@ -763,6 +772,289 @@ void main() {
       );
 
       expect(bloc.state.date, yesterday);
+    });
+  });
+
+  group('a payment', () {
+    // Ana paid her R$ 95,00 by Pix (`AnotarResumoPagou`).
+    final pixPayment = PaymentRecord(
+      id: 8,
+      amount: RecordAmount.create(const Money(cents: 9500)).asRight(),
+      date: DateTime(2026, 12, 5, 10),
+      paymentMethod: PaymentMethod.pix,
+    );
+
+    PaymentRecordDraft payment({int cents = 9500, PaymentMethod? method}) =>
+        PaymentRecordDraft(
+          amount: Money(cents: cents),
+          paymentMethod: method,
+        );
+
+    Future<void> openPayment({int cents = 9500, Debtor? debtor}) => openStep(
+      debtor: debtor,
+      recordDraft: payment(cents: cents),
+    );
+
+    /// Opens the edit of [pixPayment]: Ana's balance already counts it, so
+    /// she owes nothing.
+    Future<void> openPaymentEdit({PaymentRecordDraft? recordDraft}) => openStep(
+      debtor: person(1, 'Ana Paula'),
+      recordDraft: recordDraft ?? PaymentRecordDraft.fromEntity(pixPayment),
+      recordToEdit: pixPayment,
+    );
+
+    group('the method, "Como"', () {
+      test('starts on the method of the latest payment (#45)', () async {
+        await openPayment();
+
+        expect(bloc.state.paymentMethod, PaymentMethod.cash);
+        verify(() => loadLastPaymentMethod()).called(1);
+      });
+
+      test('starts on Pix before the first payment', () async {
+        when(() => loadLastPaymentMethod())
+            .thenAnswer((_) async => const Right(null));
+
+        await openPayment();
+
+        expect(bloc.state.paymentMethod, PaymentMethod.pix);
+      });
+
+      test('starts on Pix when the latest payment can\'t be read', () async {
+        when(() => loadLastPaymentMethod())
+            .thenAnswer((_) async => const Left(DefaultFailure()));
+
+        await openPayment();
+
+        expect(bloc.state.paymentMethod, PaymentMethod.pix);
+      });
+
+      test(
+        'is none, and "Anotar" off, until the latest payment is read',
+        () async {
+          final reading = Completer<Either<Failure, PaymentMethod?>>();
+          when(() => loadLastPaymentMethod()).thenAnswer((_) => reading.future);
+          await openPayment();
+
+          expect(bloc.state.paymentMethod, isNull);
+          expect(bloc.state.canSave, isFalse);
+
+          reading.complete(const Right(PaymentMethod.cash));
+          await pumpEventQueue();
+
+          expect(bloc.state.paymentMethod, PaymentMethod.cash);
+          expect(bloc.state.canSave, isTrue);
+        },
+      );
+
+      test('a segment tapped while it loads wins', () async {
+        final reading = Completer<Either<Failure, PaymentMethod?>>();
+        when(() => loadLastPaymentMethod()).thenAnswer((_) => reading.future);
+        await openPayment();
+
+        await send(
+          const RecordReviewStepPaymentMethodSelected(
+            method: PaymentMethod.pix,
+          ),
+        );
+        reading.complete(const Right(PaymentMethod.cash));
+        await pumpEventQueue();
+
+        expect(bloc.state.paymentMethod, PaymentMethod.pix);
+      });
+
+      test('a tapped segment becomes the method', () async {
+        await openPayment();
+
+        await send(
+          const RecordReviewStepPaymentMethodSelected(
+            method: PaymentMethod.pix,
+          ),
+        );
+
+        expect(bloc.state.paymentMethod, PaymentMethod.pix);
+      });
+
+      test('an edit keeps the saved method, without reading the latest '
+          'payment', () async {
+        await openPaymentEdit();
+
+        expect(bloc.state.paymentMethod, PaymentMethod.pix);
+        verifyNever(() => loadLastPaymentMethod());
+      });
+
+      test('a debt has none, and never reads the latest payment', () async {
+        await openStep();
+
+        expect(bloc.state.paymentMethod, isNull);
+        expect(bloc.state.canSave, isTrue);
+        verifyNever(() => loadLastPaymentMethod());
+      });
+    });
+
+    test('has no description and loads no favorites', () async {
+      await openPayment();
+
+      expect(bloc.state.kind, RecordKind.theyPaidMe);
+      expect(bloc.state.description, isNull);
+      expect(bloc.state.showsStar, isFalse);
+      verifyNever(() => loadFavoriteDebts(any()));
+      verifyNever(() => loadFavoriteCredits(any()));
+    });
+
+    group('the balance preview', () {
+      test('takes the payment from what the person owes', () async {
+        await openPayment(cents: 5000);
+
+        expect(
+          bloc.state.balancePreview,
+          const BalancePreview(
+            now: Money(cents: 9500),
+            after: Money(cents: 4500),
+          ),
+        );
+        expect(bloc.state.paysWholeBalance, isFalse);
+      });
+
+      test('paying the whole balance settles it: "Saldo inteiro"', () async {
+        await openPayment();
+
+        expect(bloc.state.balancePreview?.after, Money.zero);
+        expect(bloc.state.paysWholeBalance, isTrue);
+      });
+
+      test(
+        'an edit that still pays the whole balance is "Saldo inteiro"',
+        () async {
+          await openPaymentEdit();
+
+          expect(
+            bloc.state.balancePreview,
+            const BalancePreview(now: Money.zero, after: Money.zero),
+          );
+          expect(bloc.state.paysWholeBalance, isTrue);
+        },
+      );
+
+      test('a debt that settles the balance is not "Saldo inteiro"', () async {
+        await openStep(
+          debtor: person(3, 'Bia', cents: 3000),
+          recordDraft: draft(cents: 3000, oweType: OweType.credit),
+        );
+
+        expect(bloc.state.paysWholeBalance, isFalse);
+      });
+    });
+
+    test('a new amount and person from the first step keep the method and '
+        'the date', () async {
+      await openPayment();
+      await selectDate(RecordDateOption.yesterday);
+      final bia = person(3, 'Bia', cents: 3000);
+
+      await send(
+        RecordReviewStepValueChanged(
+          result: RecordValueStepResult(
+            kind: RecordKind.theyPaidMe,
+            debtor: bia,
+            amount: const Money(cents: 3000),
+          ),
+        ),
+      );
+
+      expect(bloc.state.debtor, bia);
+      expect(bloc.state.amount, const Money(cents: 3000));
+      expect(bloc.state.paymentMethod, PaymentMethod.cash);
+      expect(bloc.state.date, yesterday);
+      expect(bloc.state.paysWholeBalance, isTrue);
+      verifyNever(() => loadFavoriteDebts(any()));
+    });
+
+    test('a debt from the first step can\'t replace a payment', () async {
+      await openPayment();
+
+      await send(
+        RecordReviewStepValueChanged(
+          result: RecordValueStepResult(
+            kind: RecordKind.theyOweMe,
+            debtor: ana,
+            amount: const Money(cents: 3000),
+          ),
+        ),
+      );
+
+      expect(bloc.state.kind, RecordKind.theyPaidMe);
+      expect(bloc.state.amount, const Money(cents: 9500));
+    });
+
+    test('saving adds the payment and hands back the new balance', () async {
+      final settledAna = person(1, 'Ana Paula');
+      stubAdd(() async => Right(settledAna));
+      await openPayment();
+
+      await save();
+
+      final record =
+          verify(
+                () => addRecord(
+                  monetaryRecord: captureAny(named: 'monetaryRecord'),
+                  recordDebtor: ana,
+                ),
+              ).captured.single
+              as PaymentRecord;
+      expect(
+        record,
+        PaymentRecord(
+          id: null,
+          amount: RecordAmount.create(const Money(cents: 9500)).asRight(),
+          date: now,
+          paymentMethod: PaymentMethod.cash,
+        ),
+      );
+      expect(
+        bloc.state.result,
+        RecordFlowResult(record: record, debtor: settledAna),
+      );
+    });
+
+    test('saving an edit saves over the payment, keeping its id', () async {
+      final updatedAna = person(1, 'Ana Paula', cents: 1500);
+      stubEdit(() async => Right(updatedAna));
+      await openPaymentEdit(
+        recordDraft: PaymentRecordDraft.fromEntity(pixPayment)
+            .copyWith(amount: const Money(cents: 8000)),
+      );
+      await send(
+        const RecordReviewStepPaymentMethodSelected(method: PaymentMethod.cash),
+      );
+      await selectDate(RecordDateOption.yesterday);
+
+      await save();
+
+      final captured = verify(
+        () => editRecord(
+          newMonetaryRecord: captureAny(named: 'newMonetaryRecord'),
+          oldMonetaryRecord: captureAny(named: 'oldMonetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).captured;
+      final expected = PaymentRecord(
+        id: 8,
+        amount: RecordAmount.create(const Money(cents: 8000)).asRight(),
+        date: yesterday,
+        paymentMethod: PaymentMethod.cash,
+      );
+      expect(captured, [expected, pixPayment]);
+      expect(
+        bloc.state.result,
+        RecordFlowResult(record: expected, debtor: updatedAna, wasEdited: true),
+      );
+      verifyNever(
+        () => addRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
     });
   });
 }

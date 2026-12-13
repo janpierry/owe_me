@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
@@ -18,6 +19,7 @@ import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_valu
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_choice_chip.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
@@ -697,6 +699,134 @@ void main() {
     });
   });
 
+  group('"Me pagou": the "Tudo" chip and its hint', () {
+    const hint =
+        'Escolha quem te pagou: aparece o “Tudo”, que preenche o saldo '
+        'inteiro.';
+    // Ana owes you R$ 95,00 (`AnotarValorPagou`).
+    final owingAna = Debtor.create(
+      id: 1,
+      nickname: 'Ana Paula',
+      totalDebt: const Money(cents: 9500),
+    ).asRight();
+    final wholeBalanceLabel =
+        'Tudo: ${MoneyFormatter.toStringCurrency(const Money(cents: 9500))}';
+
+    setUp(() {
+      when(() => loadDebtors())
+          .thenAnswer((_) async => Right([owingAna, carlos]));
+    });
+
+    Finder wholeBalanceChip() => find.byWidgetPredicate(
+      (widget) =>
+          widget is RecordChoiceChip && widget.label.startsWith('Tudo: '),
+    );
+
+    bool isWholeBalanceOn(WidgetTester tester) =>
+        tester.widget<RecordChoiceChip>(wholeBalanceChip()).isSelected;
+
+    String typedAmount(WidgetTester tester) =>
+        tester.widget<TextField>(amountText()).controller!.text;
+
+    Future<void> pumpPayment(WidgetTester tester, {Debtor? debtor}) => pumpStep(
+      tester,
+      setup: RecordValueStepSetup(kind: RecordKind.theyPaidMe, debtor: debtor),
+    );
+
+    testWidgets('with a person who owes you, sits beside the empty amount, '
+        'off (AnotarValorPagou)', (tester) async {
+      await pumpPayment(tester, debtor: owingAna);
+
+      expect(find.text(wholeBalanceLabel), findsOneWidget);
+      expect(isWholeBalanceOn(tester), isFalse);
+      expect(typedAmount(tester), '0,00');
+      expect(find.text(hint), findsNothing);
+      // On the amount's line, to its right.
+      final chip = tester.getRect(wholeBalanceChip());
+      final field = tester.getRect(find.byType(RecordAmountField));
+      expect(chip.left, greaterThan(field.right));
+      expect(chip.bottom, closeTo(field.bottom, 1));
+    });
+
+    testWidgets('a tap fills in the whole balance and turns it on; typing '
+        'turns it off', (tester) async {
+      await pumpPayment(tester, debtor: owingAna);
+
+      await tester.tap(wholeBalanceChip());
+      await tester.pumpAndSettle();
+
+      expect(typedAmount(tester), '95,00');
+      expect(isWholeBalanceOn(tester), isTrue);
+      expect(
+        find.descendant(
+          of: wholeBalanceChip(),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(amountText(), '8000');
+      await tester.pumpAndSettle();
+
+      expect(typedAmount(tester), '80,00');
+      expect(isWholeBalanceOn(tester), isFalse);
+    });
+
+    testWidgets('with nobody chosen, the hint stands in for it; choosing the '
+        'person brings it, and the amount keeps its text and focus '
+        '(AnotarPagouSemPessoa)', (tester) async {
+      await pumpPayment(tester);
+
+      expect(find.text(hint), findsOneWidget);
+      expect(wholeBalanceChip(), findsNothing);
+
+      await tester.enterText(amountText(), '8000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ana Paula'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(hint), findsNothing);
+      expect(find.text(wholeBalanceLabel), findsOneWidget);
+      expect(typedAmount(tester), '80,00');
+      expect(
+        tester.widget<TextField>(amountText()).focusNode!.hasFocus,
+        isTrue,
+      );
+    });
+
+    testWidgets('neither shows for a person who owes nothing', (tester) async {
+      await pumpPayment(tester, debtor: carlos);
+
+      expect(wholeBalanceChip(), findsNothing);
+      expect(find.text(hint), findsNothing);
+    });
+
+    testWidgets('neither shows for a debt', (tester) async {
+      await pumpStep(tester, setup: RecordValueStepSetup(debtor: owingAna));
+      expect(wholeBalanceChip(), findsNothing);
+
+      await tester.tap(find.text('Me pagou'));
+      await tester.pumpAndSettle();
+      expect(find.text(wholeBalanceLabel), findsOneWidget);
+
+      await tester.tap(find.text('Me deve'));
+      await tester.pumpAndSettle();
+      expect(wholeBalanceChip(), findsNothing);
+    });
+
+    testWidgets('"Continuar" hands on the whole balance', (tester) async {
+      await pumpPayment(tester, debtor: owingAna);
+
+      await tester.tap(wholeBalanceChip());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(continued.single.kind, RecordKind.theyPaidMe);
+      expect(continued.single.amount, const Money(cents: 9500));
+    });
+  });
+
   // Last in the file: it loads Inter, which then stays loaded, so the tests
   // above keep the test font, whose glyphs are all 1em wide.
   group('at 1.3× text, in Inter', () {
@@ -735,6 +865,43 @@ void main() {
         expect(name.maxLines, 1);
       },
     );
+
+    testWidgets('fits the "Tudo" chip of the largest balance, beside the '
+        'amount', (tester) async {
+      final richest = Debtor.create(
+        id: 5,
+        nickname: 'Bia',
+        totalDebt: Money.max,
+      ).asRight();
+      when(() => loadDebtors()).thenAnswer((_) async => Right([richest]));
+      await pumpStep(
+        tester,
+        setup: RecordValueStepSetup(
+          kind: RecordKind.theyPaidMe,
+          debtor: richest,
+        ),
+      );
+
+      await tester.tap(find.textContaining('Tudo: '));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(continued.single.amount, Money.max);
+    });
+
+    testWidgets('fits the hint of a payment with nobody chosen', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        setup: const RecordValueStepSetup(kind: RecordKind.theyPaidMe),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Escolha quem te pagou'), findsOneWidget);
+    });
 
     testWidgets('fits the errors (AnotarErro)', (tester) async {
       await pumpStep(tester);

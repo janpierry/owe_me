@@ -6,12 +6,15 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/validation/failures/amount_validation_failures.dart';
 import 'package:owe_me/src/domain/validation/failures/nickname_validation_failures.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
@@ -552,5 +555,249 @@ void main() {
         hasLength(1),
       );
     });
+  });
+
+  group('the "Tudo" chip of a payment', () {
+    const wholeBalance = Money(cents: 9500);
+    const typed = Money(cents: 8000);
+    // Owes you R$ 40,00.
+    final lia = Debtor.create(
+      id: 4,
+      nickname: 'Lia',
+      totalDebt: const Money(cents: 4000),
+    ).asRight();
+    // You owe him R$ 80,00.
+    final marcos = Debtor.create(
+      id: 5,
+      nickname: 'Marcos',
+      totalDebt: const Money(cents: -8000),
+    ).asRight();
+
+    setUp(() {
+      when(() => loadDebtors())
+          .thenAnswer((_) async => Right([ana, carlos, lia, marcos]));
+    });
+
+    Future<void> openPayment({Debtor? debtor}) => openStep(
+      RecordValueStepSetup(kind: RecordKind.theyPaidMe, debtor: debtor),
+    );
+
+    Future<void> tapWholeBalance() =>
+        send(const RecordValueStepWholeBalanceSelected());
+
+    Future<void> choose(Debtor debtor) =>
+        send(RecordValueStepDebtorSelected(debtor: debtor));
+
+    test('offers the whole balance of a person who owes you, with the '
+        'amount still empty (AnotarValorPagou)', () async {
+      await openPayment(debtor: ana);
+
+      expect(bloc.state.wholeBalance, wholeBalance);
+      expect(bloc.state.isWholeBalance, isFalse);
+      expect(bloc.state.amount.value, Money.zero);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+    });
+
+    test('before a person is chosen, gives way to the hint '
+        '(AnotarPagouSemPessoa)', () async {
+      await openPayment();
+
+      expect(bloc.state.wholeBalance, isNull);
+      expect(bloc.state.showsWholeBalanceHint, isTrue);
+
+      await choose(ana);
+
+      expect(bloc.state.wholeBalance, wholeBalance);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+    });
+
+    test('is hidden for a person who owes nothing, or whom you owe', () async {
+      await openPayment(debtor: carlos);
+      expect(bloc.state.wholeBalance, isNull);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+
+      await choose(marcos);
+      expect(bloc.state.wholeBalance, isNull);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+    });
+
+    test('is not offered for a debt', () async {
+      await openStep(RecordValueStepSetup(debtor: ana));
+
+      expect(bloc.state.wholeBalance, isNull);
+    });
+
+    test('is not hinted for a debt with no person yet', () async {
+      await openStep();
+
+      expect(bloc.state.selectedDebtor, isNull);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+    });
+
+    test('tapping it fills the amount with the whole balance and turns it '
+        'on', () async {
+      await openPayment(debtor: ana);
+
+      await tapWholeBalance();
+
+      expect(bloc.state.amount.value, wholeBalance);
+      expect(bloc.state.amount.isValid, isTrue);
+      expect(bloc.state.isWholeBalance, isTrue);
+    });
+
+    test('tapping it clears an amount error already shown', () async {
+      await openPayment(debtor: ana);
+      await send(const RecordValueStepContinueRequested());
+      expect(bloc.state.amount.showError, isTrue);
+
+      await tapWholeBalance();
+
+      expect(bloc.state.amount.showError, isFalse);
+    });
+
+    test(
+      'typing another amount turns it off and keeps what was typed',
+      () async {
+        await openPayment(debtor: ana);
+        await tapWholeBalance();
+
+        await send(const RecordValueStepAmountChanged(amount: typed));
+
+        expect(bloc.state.amount.value, typed);
+        expect(bloc.state.isWholeBalance, isFalse);
+        expect(bloc.state.wholeBalance, wholeBalance);
+      },
+    );
+
+    test('with it on, the amount follows another person\'s balance', () async {
+      await openPayment(debtor: ana);
+      await tapWholeBalance();
+
+      await choose(lia);
+
+      expect(bloc.state.amount.value, const Money(cents: 4000));
+      expect(bloc.state.isWholeBalance, isTrue);
+    });
+
+    test('with it on, a person who owes nothing empties the amount and turns '
+        'it off', () async {
+      await openPayment(debtor: ana);
+      await tapWholeBalance();
+
+      await choose(marcos);
+
+      expect(bloc.state.amount.value, Money.zero);
+      expect(bloc.state.isWholeBalance, isFalse);
+
+      await choose(ana);
+
+      expect(bloc.state.amount.value, Money.zero);
+    });
+
+    test(
+      'with it on, a new person from the sheet empties the amount',
+      () async {
+        final saved = Debtor.create(id: 9, nickname: 'Rui').asRight();
+        when(() => loadDebtors())
+            .thenAnswer((_) async => Right([ana, carlos, saved]));
+        await openPayment(debtor: ana);
+        await tapWholeBalance();
+
+        await send(RecordValueStepPersonAdded(debtor: saved));
+
+        expect(bloc.state.amount.value, Money.zero);
+        expect(bloc.state.isWholeBalance, isFalse);
+      },
+    );
+
+    test('an amount typed by hand stays when the person changes', () async {
+      await openPayment(debtor: ana);
+      await send(const RecordValueStepAmountChanged(amount: typed));
+
+      await choose(lia);
+
+      expect(bloc.state.amount.value, typed);
+      expect(bloc.state.isWholeBalance, isFalse);
+    });
+
+    test('switching to "Me deve" turns it off and keeps the amount', () async {
+      await openPayment(debtor: ana);
+      await tapWholeBalance();
+
+      await send(const RecordValueStepKindChanged(kind: RecordKind.theyOweMe));
+
+      expect(bloc.state.amount.value, wholeBalance);
+      expect(bloc.state.isWholeBalance, isFalse);
+      expect(bloc.state.wholeBalance, isNull);
+    });
+
+    test('back from the review of a payment of the whole balance, it starts '
+        'on', () async {
+      await openStep(
+        RecordValueStepSetup(
+          mode: RecordValueStepMode.review,
+          kind: RecordKind.theyPaidMe,
+          debtor: ana,
+          amount: wholeBalance,
+        ),
+      );
+
+      expect(bloc.state.isWholeBalance, isTrue);
+    });
+
+    group('when editing a saved payment', () {
+      // Ana paid R$ 80,00 of her R$ 95,00: she still owes R$ 15,00.
+      final payment = PaymentRecord(
+        id: 8,
+        amount: RecordAmount.create(typed).asRight(),
+        date: DateTime(2026, 12, 5),
+        paymentMethod: PaymentMethod.pix,
+      );
+      final anaAfterPaying = Debtor.create(
+        id: 1,
+        nickname: 'Ana Paula',
+        totalDebt: const Money(cents: 1500),
+      ).asRight();
+
+      Future<void> openEdit({Money amount = typed}) => openStep(
+        RecordValueStepSetup(
+          mode: RecordValueStepMode.edit,
+          kind: RecordKind.theyPaidMe,
+          debtor: anaAfterPaying,
+          amount: amount,
+          recordToEdit: payment,
+        ),
+      );
+
+      test('offers the balance without the payment, and starts off when the '
+          'payment paid less', () async {
+        await openEdit();
+
+        expect(bloc.state.wholeBalance, wholeBalance);
+        expect(bloc.state.isWholeBalance, isFalse);
+
+        await tapWholeBalance();
+
+        expect(bloc.state.amount.value, wholeBalance);
+      });
+
+      test('starts on when the amount pays the whole balance', () async {
+        await openEdit(amount: wholeBalance);
+
+        expect(bloc.state.isWholeBalance, isTrue);
+      });
+    });
+
+    test(
+      'is not hinted in the first record, whose person owes nothing yet',
+      () async {
+        when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+
+        await openPayment();
+
+        expect(bloc.state.isFirstRecord, isTrue);
+        expect(bloc.state.showsWholeBalanceHint, isFalse);
+      },
+    );
   });
 }

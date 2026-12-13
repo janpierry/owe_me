@@ -15,7 +15,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/validation/failures/description_validation_failures.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';

@@ -16,6 +16,7 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
@@ -24,12 +25,13 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_fa
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
 import 'package:owe_me/src/presentation/models/enums/record_step.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
@@ -42,7 +44,9 @@ import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_balance_preview_panel.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_payment_method_buttons.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
@@ -64,6 +68,8 @@ class MockAddFavoriteDescription extends Mock
 
 class MockRemoveFavoriteDescription extends Mock
     implements RemoveFavoriteDescription {}
+
+class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -109,6 +115,7 @@ void main() {
   late MockLoadDebtorFavoriteCredits loadFavoriteCredits;
   late MockAddFavoriteDescription addFavorite;
   late MockRemoveFavoriteDescription removeFavorite;
+  late MockLoadLastPaymentMethod loadLastPaymentMethod;
   late List<RecordFlowResult> saved;
 
   setUpAll(() async {
@@ -127,6 +134,9 @@ void main() {
     loadFavoriteCredits = MockLoadDebtorFavoriteCredits();
     addFavorite = MockAddFavoriteDescription();
     removeFavorite = MockRemoveFavoriteDescription();
+    loadLastPaymentMethod = MockLoadLastPaymentMethod();
+    when(() => loadLastPaymentMethod())
+        .thenAnswer((_) async => const Right(PaymentMethod.pix));
     saved = [];
     when(() => loadFavoriteDebts(any()))
         .thenAnswer((_) async => Right([almoco]));
@@ -182,8 +192,8 @@ void main() {
   Future<void> pumpStep(
     WidgetTester tester, {
     Debtor? debtor,
-    OweRecordDraft? recordDraft,
-    OweRecord? recordToEdit,
+    RecordDraft? recordDraft,
+    MonetaryRecord? recordToEdit,
   }) async {
     tester.view
       ..physicalSize = screen
@@ -215,8 +225,9 @@ void main() {
             loadDebtorFavoriteCredits: loadFavoriteCredits,
             addFavoriteDescription: addFavorite,
             removeFavoriteDescription: removeFavorite,
+            loadLastPaymentMethod: loadLastPaymentMethod,
             now: () => now,
-          )..add(const RecordReviewStepFavoritesRequested()),
+          )..add(const RecordReviewStepOpened()),
           child: RecordReviewStepPage(
             onSaved: (context, result) => saved.add(result),
           ),
@@ -594,6 +605,152 @@ void main() {
         ),
       ).called(1);
       expect(saved.single.wasEdited, isTrue);
+    });
+  });
+
+  group('a payment (AnotarResumoPagou)', () {
+    PaymentRecordDraft payment({int cents = 9500}) =>
+        PaymentRecordDraft(amount: Money(cents: cents));
+
+    RecordPaymentMethodButtons methodButtons(WidgetTester tester) =>
+        tester.widget<RecordPaymentMethodButtons>(
+          find.byType(RecordPaymentMethodButtons),
+        );
+
+    testWidgets('step 2 of 2: Valor, then Confira', (tester) async {
+      await pumpStep(tester, recordDraft: payment());
+
+      final stepper = tester.widget<RecordStepper>(find.byType(RecordStepper));
+      expect(stepper.steps, [RecordStep.value, RecordStep.review]);
+      expect(stepper.current, RecordStep.review);
+      expect(find.text('Anotar'), findsOneWidget);
+    });
+
+    testWidgets('the card: "Me pagou", the amount with "Saldo inteiro", '
+        '"Como" and "Quando", and no description', (tester) async {
+      await pumpStep(tester, recordDraft: payment());
+
+      final valueRow = find.byType(RecordReviewValueRow);
+      expect(
+        find.descendant(of: valueRow, matching: find.text('Me pagou')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: valueRow, matching: amount(9500)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: valueRow, matching: find.text('Saldo inteiro')),
+        findsOneWidget,
+      );
+      expect(find.text('Como'), findsOneWidget);
+      expect(find.text('Pix'), findsOneWidget);
+      expect(find.text('Dinheiro'), findsOneWidget);
+      expect(find.text('Quando'), findsOneWidget);
+      expect(find.byType(RecordReviewDescriptionRow), findsNothing);
+      expect(find.byTooltip('Salvar como favorita'), findsNothing);
+    });
+
+    testWidgets('a payment of part of the balance has no "Saldo inteiro"', (
+      tester,
+    ) async {
+      await pumpStep(tester, recordDraft: payment(cents: 5000));
+
+      expect(find.text('Saldo inteiro'), findsNothing);
+    });
+
+    testWidgets('"Como" starts on the last method used, and a tap changes it', (
+      tester,
+    ) async {
+      when(() => loadLastPaymentMethod())
+          .thenAnswer((_) async => const Right(PaymentMethod.cash));
+      await pumpStep(tester, recordDraft: payment());
+
+      expect(methodButtons(tester).selected, PaymentMethod.cash);
+
+      await tester.tap(find.text('Pix'));
+      await tester.pumpAndSettle();
+
+      expect(methodButtons(tester).selected, PaymentMethod.pix);
+    });
+
+    testWidgets('"Anotar" is off until the last method used is known', (
+      tester,
+    ) async {
+      final reading = Completer<Either<Failure, PaymentMethod?>>();
+      when(() => loadLastPaymentMethod()).thenAnswer((_) => reading.future);
+      await pumpStep(tester, recordDraft: payment());
+
+      expect(methodButtons(tester).selected, isNull);
+      expect(footerButton(tester).onPressed, isNull);
+
+      reading.complete(const Right(PaymentMethod.pix));
+      await tester.pumpAndSettle();
+
+      expect(footerButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('the balance goes from "te deve" to "Quites, ninguém deve '
+        'nada"', (tester) async {
+      await pumpStep(tester, recordDraft: payment());
+
+      final panel = find.byType(RecordBalancePreviewPanel);
+      expect(
+        find.descendant(of: panel, matching: find.text('Saldo com Ana Paula')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: amount(9500)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('te deve')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('Quites')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('ninguém deve nada')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('"Anotar" saves the payment with its method', (tester) async {
+      await pumpStep(tester, recordDraft: payment());
+      await tester.tap(find.text('Dinheiro'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      final record = saved.single.record as PaymentRecord;
+      expect(record.paymentMethod, PaymentMethod.cash);
+      expect(record.amount.value, const Money(cents: 9500));
+      expect(record.date, now);
+    });
+
+    testWidgets('editing: "Editar anotação", the saved method on, and '
+        '"Salvar"', (tester) async {
+      final pixPayment = PaymentRecord(
+        id: 8,
+        amount: RecordAmount.create(const Money(cents: 5000)).asRight(),
+        date: DateTime(2026, 12, 5, 10),
+        paymentMethod: PaymentMethod.pix,
+      );
+      await pumpStep(
+        tester,
+        recordDraft: PaymentRecordDraft.fromEntity(pixPayment),
+        recordToEdit: pixPayment,
+      );
+
+      expect(find.text('Editar anotação'), findsOneWidget);
+      expect(find.byType(RecordStepper), findsNothing);
+      expect(find.text('Salvar'), findsOneWidget);
+      expect(methodButtons(tester).selected, PaymentMethod.pix);
+      expect(selectedDate(tester), RecordDateOption.other);
+      verifyNever(() => loadLastPaymentMethod());
     });
   });
 }

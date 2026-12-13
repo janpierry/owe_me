@@ -4,7 +4,7 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
-import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 
 void main() {
   group('fromEntity:', () {
@@ -27,6 +27,28 @@ void main() {
       final roundTripped = PaymentRecordDraft.fromEntity(record).toEntity();
 
       expect(roundTripped.asRight(), record.copyWith(removeId: true));
+    });
+
+    test('is the draft RecordDraft.fromEntity makes of a payment', () {
+      final draft = RecordDraft.fromEntity(record);
+
+      expect(draft, isA<PaymentRecordDraft>());
+      expect(draft.toEntity().asRight(), record.copyWith(removeId: true));
+    });
+  });
+
+  group('toEntity:', () {
+    test('needs a method: a new payment has none until the review sets it', () {
+      final draft = PaymentRecordDraft(
+        amount: const Money(cents: 1000),
+        date: DateTime(2025, 1, 10),
+      );
+
+      expect(draft.toEntity().isLeft(), isTrue);
+      expect(
+        draft.copyWith(paymentMethod: PaymentMethod.cash).toEntity().isRight(),
+        isTrue,
+      );
     });
   });
 }
