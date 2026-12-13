@@ -4,10 +4,7 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_description_step_container.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_review_step_container.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_value_step_container.dart';
-import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_form_container.dart';
-import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_info_review_container.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
-import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
@@ -21,7 +18,8 @@ import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page
 ///
 /// Every way into the flow goes through here, so the steps stay plain forms:
 /// the first collects the type, the amount and the person, the second the
-/// description, the third ("Confira") the date, and saves.
+/// description, the third ("Confira") the date, and saves. A payment skips
+/// the description: its review also asks how it was paid.
 ///
 /// Saving closes the flow and returns to the screen that opened it, which
 /// gets what was saved and shows the confirmation snackbar
@@ -31,34 +29,27 @@ abstract final class RecordFlow {
   /// the flow starts from a person (their Home row or their page).
   ///
   /// Completes with what was saved, once the flow has closed, or with null
-  /// when it was left without saving. Payments still end on their own review
-  /// until they join this flow (#60), which lands on the person's page when
-  /// [fromDebtorPage].
+  /// when it was left without saving.
   static Future<RecordFlowResult?> start(
     BuildContext context, {
     Debtor? debtor,
     RecordKind kind = RecordKind.initial,
-    bool fromDebtorPage = false,
   }) {
     return _run(
       context,
       (onSaved) => _valueStepRoute(
         RecordValueStepSetup(kind: kind, debtor: debtor),
-        onContinue: (context, result) => _continueNewRecord(
-          context,
-          result,
-          fromDebtorPage: fromDebtorPage,
-          onSaved: onSaved,
-        ),
+        onContinue: (context, result) =>
+            _continueNewRecord(context, result, onSaved: onSaved),
       ),
     );
   }
 
-  /// Opens a saved debt or credit on the review, to edit it
+  /// Opens a saved debt, credit or payment on the review, to edit it
   /// (`EditarRegistro`). Completes as [start] does.
-  static Future<RecordFlowResult?> editOweRecord(
+  static Future<RecordFlowResult?> editRecord(
     BuildContext context, {
-    required OweRecord record,
+    required MonetaryRecord record,
     required Debtor debtor,
   }) {
     return _run(
@@ -66,7 +57,7 @@ abstract final class RecordFlow {
       (onSaved) => _reviewStepRoute(
         RecordReviewStepSetup(
           debtor: debtor,
-          draft: OweRecordDraft.fromEntity(record),
+          draft: RecordDraft.fromEntity(record),
           recordToEdit: record,
         ),
         onSaved: onSaved,
@@ -74,10 +65,11 @@ abstract final class RecordFlow {
     );
   }
 
-  /// From the review of a debt: the first step, filled in, to change its
-  /// person, type or amount. Completes with them, or with null when left
-  /// without continuing. A saved record keeps its person.
-  static Future<RecordValueStepResult?> changeOweRecordValue(
+  /// From the review: the first step, filled in, to change the person, the
+  /// type or the amount. The type stays a debt or a payment, as the review
+  /// was. Completes with them, or with null when left without continuing. A
+  /// saved record keeps its person.
+  static Future<RecordValueStepResult?> changeRecordValue(
     BuildContext context, {
     required RecordReviewStepSetup setup,
   }) {
@@ -90,6 +82,7 @@ abstract final class RecordFlow {
           kind: setup.kind,
           debtor: setup.debtor,
           amount: setup.draft.amount,
+          recordToEdit: setup.recordToEdit,
         ),
         onContinue: (context, result) => Navigator.of(context).pop(result),
       ),
@@ -101,44 +94,18 @@ abstract final class RecordFlow {
   /// when left without continuing.
   static Future<OweRecordDraft?> changeOweRecordDescription(
     BuildContext context, {
-    required RecordReviewStepSetup setup,
+    required Debtor debtor,
+    required OweRecordDraft draft,
+    required bool isEditingRecord,
   }) {
     return Navigator.of(context).push(
       _descriptionStepRoute<OweRecordDraft>(
         RecordDescriptionStepSetup(
-          debtor: setup.debtor,
-          draft: setup.draft,
-          isEditingRecord: setup.isEditingRecord,
+          debtor: debtor,
+          draft: draft,
+          isEditingRecord: isEditingRecord,
         ),
         onContinue: (context, draft) => Navigator.of(context).pop(draft),
-      ),
-    );
-  }
-
-  /// From the review of a new payment: changes its person or amount, then
-  /// returns to an updated review.
-  static Future<void> changePaymentRecordValue(
-    BuildContext context, {
-    required PaymentRecordDraft draft,
-    required Debtor debtor,
-    required bool fromDebtorPage,
-  }) {
-    return _openValueStep(
-      context,
-      RecordValueStepSetup(
-        mode: RecordValueStepMode.review,
-        kind: RecordKind.theyPaidMe,
-        debtor: debtor,
-        amount: draft.amount,
-      ),
-      onContinue: (context, result) => _replaceReview(
-        context,
-        SetPaymentRecordInfoReviewContainer(
-          paymentRecordDraft: draft.copyWith(amount: result.amount),
-          recordDebtor: result.debtor,
-          paymentRecordToEdit: null,
-          fromDebtorPage: fromDebtorPage,
-        ),
       ),
     );
   }
@@ -199,34 +166,23 @@ abstract final class RecordFlow {
     );
   }
 
-  static Future<void> _openValueStep(
-    BuildContext context,
-    RecordValueStepSetup setup, {
-    required RecordValueStepContinued onContinue,
-  }) {
-    return Navigator.of(context)
-        .push(_valueStepRoute<void>(setup, onContinue: onContinue));
-  }
-
   /// A debt goes on to the description step, and from there to the review.
-  /// A payment goes to the payment form, with the person and the amount
-  /// filled in, until it joins this flow (#60).
+  /// A payment goes straight to the review (`AnotarResumoPagou`).
   static void _continueNewRecord(
     BuildContext context,
     RecordValueStepResult result, {
-    required bool fromDebtorPage,
     required RecordReviewStepSaved onSaved,
   }) {
     final navigator = Navigator.of(context);
     final oweType = result.kind.oweType;
     if (oweType == null) {
       navigator.push(
-        MaterialPageRoute<void>(
-          builder: (context) => SetPaymentRecordFormContainer(
-            recordDebtor: result.debtor,
-            initialAmount: result.amount,
-            fromDebtorPage: fromDebtorPage,
+        _reviewStepRoute<void>(
+          RecordReviewStepSetup(
+            debtor: result.debtor,
+            draft: PaymentRecordDraft(amount: result.amount),
           ),
+          onSaved: onSaved,
         ),
       );
       return;
@@ -246,14 +202,5 @@ abstract final class RecordFlow {
         ),
       ),
     );
-  }
-
-  /// Closes the step and the payment review under it, and opens [review] in
-  /// their place, as the review's other pencils do.
-  static void _replaceReview(BuildContext context, Widget review) {
-    Navigator.of(context)
-      ..pop()
-      ..pop()
-      ..push(MaterialPageRoute(builder: (context) => review));
   }
 }

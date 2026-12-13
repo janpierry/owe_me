@@ -32,6 +32,12 @@ final class RecordValueStepAmountChanged extends RecordValueStepEvent {
   List<Object?> get props => [amount];
 }
 
+/// The "Tudo" chip of a payment: the amount becomes the person's whole
+/// balance.
+final class RecordValueStepWholeBalanceSelected extends RecordValueStepEvent {
+  const RecordValueStepWholeBalanceSelected();
+}
+
 /// A person chip was tapped.
 final class RecordValueStepDebtorSelected extends RecordValueStepEvent {
   final Debtor debtor;

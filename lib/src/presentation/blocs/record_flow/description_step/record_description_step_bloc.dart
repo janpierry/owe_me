@@ -13,7 +13,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_fa
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/domain/validation/rules/description_rules.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';

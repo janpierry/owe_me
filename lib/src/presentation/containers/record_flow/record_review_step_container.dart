@@ -22,7 +22,7 @@ class RecordReviewStepContainer extends StatelessWidget {
     return BlocProvider(
       create: (_) =>
           GetIt.instance<RecordReviewStepBloc>(param1: setup)
-            ..add(const RecordReviewStepFavoritesRequested()),
+            ..add(const RecordReviewStepOpened()),
       child: RecordReviewStepPage(onSaved: onSaved),
     );
   }

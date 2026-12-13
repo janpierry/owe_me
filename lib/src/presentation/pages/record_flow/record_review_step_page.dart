@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
 import 'package:owe_me/src/presentation/models/enums/record_step.dart';
@@ -22,7 +23,8 @@ typedef RecordReviewStepSaved = void Function(
 
 /// The record flow's third step, "Confira" (`docs/design/proposta.md` §3.4
 /// and §5, "Passo 3"): the record at once, with its date and the balance
-/// before and after, then "Anotar".
+/// before and after, then "Anotar". A payment also says how it was paid, and
+/// its indicator has two steps (`AnotarResumoPagou`).
 ///
 /// The rows of the card go back to the first two steps, which return here
 /// with what changed. Editing a saved record opens on this step: the header
@@ -109,7 +111,7 @@ class RecordReviewStepPage extends StatelessWidget {
   /// The first step, to change the person, the type or the amount.
   Future<void> _changeValue(BuildContext context) async {
     final bloc = context.read<RecordReviewStepBloc>();
-    final result = await RecordFlow.changeOweRecordValue(
+    final result = await RecordFlow.changeRecordValue(
       context,
       setup: bloc.state.setup,
     );
@@ -117,12 +119,18 @@ class RecordReviewStepPage extends StatelessWidget {
     bloc.add(RecordReviewStepValueChanged(result: result));
   }
 
-  /// The second step, to change the description.
+  /// The second step, to change a debt's or credit's description.
   Future<void> _changeDescription(BuildContext context) async {
     final bloc = context.read<RecordReviewStepBloc>();
+    final setup = bloc.state.setup;
+    final current = setup.draft;
+    if (current is! OweRecordDraft) return;
+
     final draft = await RecordFlow.changeOweRecordDescription(
       context,
-      setup: bloc.state.setup,
+      debtor: setup.debtor,
+      draft: current,
+      isEditingRecord: setup.isEditingRecord,
     );
     if (draft == null || bloc.isClosed) return;
     bloc.add(
@@ -183,7 +191,7 @@ class RecordReviewStepPage extends StatelessWidget {
               RecordFlowFooter(
                 label: isEditing ? 'Salvar' : 'Anotar',
                 icon: isEditing ? null : Icons.check,
-                onPressed: state.isSaving
+                onPressed: !state.canSave
                     ? null
                     : () => context.read<RecordReviewStepBloc>().add(
                         const RecordReviewStepSaveRequested(),

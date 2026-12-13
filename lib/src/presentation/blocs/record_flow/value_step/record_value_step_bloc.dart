@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
@@ -20,9 +21,11 @@ part 'record_value_step_event.dart';
 part 'record_value_step_state.dart';
 
 /// The record flow's first step, "Valor": the type, the amount and the person
-/// (`docs/design/proposta.md` §3.3, artboards `AnotarValor` and `AnotarErro`).
+/// (`docs/design/proposta.md` §3.3, artboards `AnotarValor`, `AnotarErro`,
+/// `AnotarValorPagou` and `AnotarPagouSemPessoa`).
 ///
-/// It collects and validates them. Where "Continuar" leads is up to the
+/// It collects and validates them, and fills in the whole balance when a
+/// payment's "Tudo" chip is tapped. Where "Continuar" leads is up to the
 /// page's caller (`RecordFlow`), because it depends on how the step was opened.
 ///
 /// With no people at all (`PrimeiraAnotacao`), the person is a name typed in
@@ -43,6 +46,7 @@ class RecordValueStepBloc
     on<RecordValueStepLoadDebtorsRequested>(_loadDebtors);
     on<RecordValueStepKindChanged>(_changeKind);
     on<RecordValueStepAmountChanged>(_changeAmount);
+    on<RecordValueStepWholeBalanceSelected>(_selectWholeBalance);
     on<RecordValueStepDebtorSelected>(_selectDebtor);
     on<RecordValueStepPersonAdded>(_addPerson);
     on<RecordValueStepNewPersonNameChanged>(_changeNewPersonName);
@@ -63,12 +67,14 @@ class RecordValueStepBloc
       (debtors) {
         final selected = _preselect(debtors, state.selectedDebtor);
         emit(
-          state.copyWith(
-            debtors: debtors,
-            debtorsStatus: FormStatus.success,
-            selectedDebtor: selected,
-            removeSelectedDebtor: selected == null,
-            isFirstRecord: debtors.isEmpty,
+          _followWholeBalance(
+            state.copyWith(
+              debtors: debtors,
+              debtorsStatus: FormStatus.success,
+              selectedDebtor: selected,
+              removeSelectedDebtor: selected == null,
+              isFirstRecord: debtors.isEmpty,
+            ),
           ),
         );
       },
@@ -94,24 +100,37 @@ class RecordValueStepBloc
     final changesFamily = event.kind.isPayment != state.kind.isPayment;
     if (changesFamily && !state.mode.canChangeFamily) return;
 
-    emit(state.copyWith(kind: event.kind));
+    // The amount stays as typed; only a payment has "Tudo".
+    emit(
+      state.copyWith(
+        kind: event.kind,
+        isWholeBalance: state.isWholeBalance && event.kind.isPayment,
+      ),
+    );
   }
 
   void _changeAmount(
     RecordValueStepAmountChanged event,
     Emitter<RecordValueStepState> emit,
   ) {
-    final failure = RecordAmountRules.validate(event.amount);
+    final isTheSame = event.amount == state.amount.value;
     emit(
-      state.copyWith(
-        amount: state.amount.copyWith(
-          value: event.amount,
-          failure: failure,
-          removeFailure: failure == null,
-          showError: state.continueAttempted && failure != null,
-        ),
+      _withAmount(
+        state,
+        event.amount,
+        isWholeBalance: state.isWholeBalance && isTheSame,
       ),
     );
+  }
+
+  void _selectWholeBalance(
+    RecordValueStepWholeBalanceSelected event,
+    Emitter<RecordValueStepState> emit,
+  ) {
+    final wholeBalance = state.wholeBalance;
+    if (wholeBalance == null) return;
+
+    emit(_withAmount(state, wholeBalance, isWholeBalance: true));
   }
 
   void _selectDebtor(
@@ -120,7 +139,40 @@ class RecordValueStepBloc
   ) {
     if (!state.canChangePerson) return;
 
-    emit(state.copyWith(selectedDebtor: event.debtor));
+    emit(_followWholeBalance(state.copyWith(selectedDebtor: event.debtor)));
+  }
+
+  /// [from] with [amount], validated. The error shows only once "Continuar"
+  /// was tapped.
+  RecordValueStepState _withAmount(
+    RecordValueStepState from,
+    Money amount, {
+    required bool isWholeBalance,
+  }) {
+    final failure = RecordAmountRules.validate(amount);
+    return from.copyWith(
+      isWholeBalance: isWholeBalance,
+      amount: from.amount.copyWith(
+        value: amount,
+        failure: failure,
+        removeFailure: failure == null,
+        showError: from.continueAttempted && failure != null,
+      ),
+    );
+  }
+
+  /// With "Tudo" on, the amount follows the chosen person's balance; when
+  /// they owe nothing, it goes back to empty and "Tudo" off. An amount typed
+  /// by hand stays (`docs/design/proposta.md` §3.3, "Outros casos").
+  RecordValueStepState _followWholeBalance(RecordValueStepState from) {
+    if (!from.isWholeBalance) return from;
+
+    final wholeBalance = from.wholeBalance;
+    return _withAmount(
+      from,
+      wholeBalance ?? Money.zero,
+      isWholeBalance: wholeBalance != null,
+    );
   }
 
   /// The "Nova pessoa" sheet already saved the person (#64), or picked the
@@ -140,10 +192,12 @@ class RecordValueStepBloc
       (debtors) => debtors,
     );
     emit(
-      state.copyWith(
-        debtors: debtors,
-        debtorsStatus: FormStatus.success,
-        selectedDebtor: _findById(debtors, saved) ?? saved,
+      _followWholeBalance(
+        state.copyWith(
+          debtors: debtors,
+          debtorsStatus: FormStatus.success,
+          selectedDebtor: _findById(debtors, saved) ?? saved,
+        ),
       ),
     );
   }
