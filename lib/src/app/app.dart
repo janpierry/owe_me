@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
-import 'package:owe_me/src/core/presentation/design_system/owe_me_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -11,10 +11,10 @@ class App extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'OweMe',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: OweMeColors.primaryBlue),
-        useMaterial3: true,
-      ),
+      theme: OweMeTheme.light,
+      darkTheme: OweMeTheme.dark,
+      // Light only until dark mode is done (#66).
+      themeMode: ThemeMode.light,
       home: const HomeContainer(),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
