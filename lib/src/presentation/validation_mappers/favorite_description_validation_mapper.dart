@@ -5,9 +5,9 @@ extension FavoriteDescriptionFailureDisplay on FavoriteDescriptionFailure {
   String get uiMessage {
     switch (this) {
       case FavoriteDescriptionAlreadyInFavoritesFailure():
-        return 'Esta descrição já está entre os favoritos.';
+        return 'Esta descrição já está nas favoritas.';
       case FavoriteDescriptionEmptyFailure():
-        return 'A descrição não pode estar vazia para ser adicionada aos favoritos.';
+        return 'Escreva a descrição para salvar nas favoritas.';
       case FavoriteDescriptionTooLongFailure():
         return 'A descrição não pode ter mais de '
             '${DescriptionRules.maxLength} caracteres.';

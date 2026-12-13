@@ -3,18 +3,23 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
+import 'package:owe_me/src/domain/validation/failures/nickname_validation_failures.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/containers/new_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
+import 'package:owe_me/src/presentation/validation_mappers/nickname_validation_mapper.dart';
+import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_field_error.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_new_person_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_person_chips.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_type_buttons.dart';
 
 /// The fields of the record flow's first step, top to bottom: what it was
-/// (the type), how much, and with whom (`AnotarValor`, `AnotarErro`).
+/// (the type), how much, and with whom (`AnotarValor`, `AnotarErro`). With
+/// nobody to choose yet, "with whom" is a name to type (`PrimeiraAnotacao`).
 class RecordValueStepBody extends StatelessWidget {
   static const _sideMargin = EdgeInsets.symmetric(
     horizontal: OweMeSpacing.screenMargin,
@@ -23,17 +28,25 @@ class RecordValueStepBody extends StatelessWidget {
   final RecordValueStepState state;
   final FocusNode amountFocusNode;
 
+  /// The new person's name field, in the first record.
+  final FocusNode newPersonFocusNode;
+
   const RecordValueStepBody({
     super.key,
     required this.state,
     required this.amountFocusNode,
+    required this.newPersonFocusNode,
   });
 
   /// The "Nova pessoa" chip: the sheet saves the person, and the step selects
-  /// them right away (#64).
+  /// them right away (#64). A nickname already taken offers `Usar <apelido>`,
+  /// which selects that person instead.
   Future<void> _addPerson(BuildContext context) async {
     final bloc = context.read<RecordValueStepBloc>();
-    final person = await NewPersonSheetContainer.show(context);
+    final person = await NewPersonSheetContainer.show(
+      context,
+      onDuplicate: NewPersonDuplicateAction.use,
+    );
     if (person != null) bloc.add(RecordValueStepPersonAdded(debtor: person));
   }
 
@@ -82,34 +95,71 @@ class RecordValueStepBody extends StatelessWidget {
                 autofocus: true,
                 onChanged: (amount) =>
                     bloc.add(RecordValueStepAmountChanged(amount: amount)),
-                onSubmitted: () =>
-                    bloc.add(const RecordValueStepContinueRequested()),
+                // In the first record the name comes next; the name's ✓
+                // continues.
+                onSubmitted: state.isFirstRecord
+                    ? newPersonFocusNode.requestFocus
+                    : () => bloc.add(const RecordValueStepContinueRequested()),
               ),
             ),
           ),
           const SizedBox(height: 20),
-          _Section(
-            label: state.kind.personQuestion,
-            error: _debtorError,
-            // The chips run to the screen's edges; the label and the error
-            // keep the margins.
-            padding: _sideMargin,
-            child: RecordPersonChips(
-              debtors: state.debtors,
-              isSelected: state.isSelected,
+          if (state.isFirstRecord)
+            Padding(
               padding: _sideMargin,
-              onSelected: state.canChangePerson
-                  ? (debtor) =>
-                        bloc.add(RecordValueStepDebtorSelected(debtor: debtor))
-                  : null,
-              onAddPressed: state.canChangePerson
-                  ? () => _addPerson(context)
-                  : null,
+              child: _Section(
+                label: state.kind.personQuestion,
+                error: _newPersonError,
+                child: RecordNewPersonField(
+                  initialName: state.newPersonName.value,
+                  hasError: _newPersonError != null,
+                  focusNode: newPersonFocusNode,
+                  onChanged: (name) =>
+                      bloc.add(RecordValueStepNewPersonNameChanged(name: name)),
+                  onSubmitted: () =>
+                      bloc.add(const RecordValueStepContinueRequested()),
+                ),
+              ),
+            )
+          else
+            _Section(
+              label: state.kind.personQuestion,
+              error: _debtorError,
+              // The chips run to the screen's edges; the label and the error
+              // keep the margins.
+              padding: _sideMargin,
+              child: RecordPersonChips(
+                debtors: state.debtors,
+                isSelected: state.isSelected,
+                padding: _sideMargin,
+                onSelected: state.canChangePerson
+                    ? (debtor) => bloc.add(
+                        RecordValueStepDebtorSelected(debtor: debtor),
+                      )
+                    : null,
+                onAddPressed: state.canChangePerson
+                    ? () => _addPerson(context)
+                    : null,
+              ),
             ),
-          ),
         ],
       ),
     );
+  }
+
+  String? get _newPersonError {
+    if (state.newPersonSaveFailed) {
+      return 'Não foi possível salvar. Tente de novo.';
+    }
+    final name = state.newPersonName;
+    final failure = name.failure;
+    if (!name.showError || failure == null) return null;
+    return switch (failure) {
+      // The field has no "Apelido" label here, so the message names the
+      // field the user sees.
+      NicknameEmptyFailure() => 'Digite o nome da pessoa.',
+      _ => failure.uiMessage,
+    };
   }
 
   String? get _debtorError {

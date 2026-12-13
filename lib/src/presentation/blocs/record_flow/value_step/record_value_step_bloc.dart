@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/failures/debtor_failures.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/validation/rules/nickname_rules.dart';
 import 'package:owe_me/src/domain/validation/rules/record_amount_rules.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
@@ -17,23 +22,33 @@ part 'record_value_step_state.dart';
 /// The record flow's first step, "Valor": the type, the amount and the person
 /// (`docs/design/proposta.md` §3.3, artboards `AnotarValor` and `AnotarErro`).
 ///
-/// It only collects and validates them. Where "Continuar" leads is up to the
+/// It collects and validates them. Where "Continuar" leads is up to the
 /// page's caller (`RecordFlow`), because it depends on how the step was opened.
+///
+/// With no people at all (`PrimeiraAnotacao`), the person is a name typed in
+/// a field instead of a chip, and "Continuar" saves them before handing them
+/// on: the later steps always get a saved person.
 class RecordValueStepBloc
     extends Bloc<RecordValueStepEvent, RecordValueStepState> {
   final LoadDebtors _loadDebtorsUseCase;
+  final AddDebtor _addDebtorUseCase;
 
   RecordValueStepBloc({
     required RecordValueStepSetup setup,
     required LoadDebtors loadDebtors,
+    required AddDebtor addDebtor,
   }) : _loadDebtorsUseCase = loadDebtors,
+       _addDebtorUseCase = addDebtor,
        super(RecordValueStepState.initial(setup)) {
     on<RecordValueStepLoadDebtorsRequested>(_loadDebtors);
     on<RecordValueStepKindChanged>(_changeKind);
     on<RecordValueStepAmountChanged>(_changeAmount);
     on<RecordValueStepDebtorSelected>(_selectDebtor);
     on<RecordValueStepPersonAdded>(_addPerson);
-    on<RecordValueStepContinueRequested>(_continue);
+    on<RecordValueStepNewPersonNameChanged>(_changeNewPersonName);
+    // A second tap while the new person is being saved is dropped, so they
+    // are saved once.
+    on<RecordValueStepContinueRequested>(_continue, transformer: droppable());
   }
 
   FutureOr<void> _loadDebtors(
@@ -53,6 +68,7 @@ class RecordValueStepBloc
             debtorsStatus: FormStatus.success,
             selectedDebtor: selected,
             removeSelectedDebtor: selected == null,
+            isFirstRecord: debtors.isEmpty,
           ),
         );
       },
@@ -107,8 +123,8 @@ class RecordValueStepBloc
     emit(state.copyWith(selectedDebtor: event.debtor));
   }
 
-  /// The "Nova pessoa" sheet already saved the person (#64): list them and
-  /// select them.
+  /// The "Nova pessoa" sheet already saved the person (#64), or picked the
+  /// one who has the typed nickname: list them and select them.
   FutureOr<void> _addPerson(
     RecordValueStepPersonAdded event,
     Emitter<RecordValueStepState> emit,
@@ -132,10 +148,28 @@ class RecordValueStepBloc
     );
   }
 
-  void _continue(
-    RecordValueStepContinueRequested event,
+  void _changeNewPersonName(
+    RecordValueStepNewPersonNameChanged event,
     Emitter<RecordValueStepState> emit,
   ) {
+    final failure = NicknameRules.validate(event.name);
+    emit(
+      state.copyWith(
+        newPersonName: state.newPersonName.copyWith(
+          value: event.name,
+          failure: failure,
+          removeFailure: failure == null,
+          showError: state.continueAttempted && failure != null,
+        ),
+        newPersonSaveFailed: false,
+      ),
+    );
+  }
+
+  Future<void> _continue(
+    RecordValueStepContinueRequested event,
+    Emitter<RecordValueStepState> emit,
+  ) async {
     final amountFailure = RecordAmountRules.validate(state.amount.value);
     final checked = state.copyWith(
       continueAttempted: true,
@@ -144,12 +178,63 @@ class RecordValueStepBloc
         removeFailure: amountFailure == null,
         showError: amountFailure != null,
       ),
-    );
-    emit(
-      checked.copyWith(
-        status: checked.isValid ? FormStatus.success : FormStatus.error,
+      newPersonName: state.newPersonName.copyWith(
+        showError: !state.newPersonName.isValid,
       ),
     );
+    if (!checked.isValid || !checked.isFirstRecord) {
+      _finish(
+        emit,
+        checked,
+        checked.isValid ? FormStatus.success : FormStatus.error,
+      );
+      return;
+    }
+
+    emit(checked.copyWith(status: FormStatus.loading));
+    final person = await _personNamed(checked.newPersonName.value.trim());
+    _finish(
+      emit,
+      person == null
+          ? state.copyWith(newPersonSaveFailed: true)
+          : state.copyWith(selectedDebtor: person),
+      person == null ? FormStatus.error : FormStatus.success,
+    );
+  }
+
+  /// Reports [status] for [checked], then goes back to
+  /// [FormStatus.initial], ready for the next "Continuar".
+  void _finish(
+    Emitter<RecordValueStepState> emit,
+    RecordValueStepState checked,
+    FormStatus status,
+  ) {
+    emit(checked.copyWith(status: status));
     emit(state.copyWith(status: FormStatus.initial));
+  }
+
+  /// The person named [name] for the first record, or null if they couldn't
+  /// be saved.
+  ///
+  /// Back from the next step, the person this step already saved is reused.
+  /// A name that is already taken goes on with whoever has it: nicknames are
+  /// unique (#44), so it is the same person.
+  Future<Debtor?> _personNamed(String name) async {
+    final alreadySaved = state.selectedDebtor;
+    if (alreadySaved != null && alreadySaved.hasNickname(name)) {
+      return alreadySaved;
+    }
+
+    final person = Debtor.create(nickname: name);
+    if (person.isLeft()) return null;
+    final result = await _addDebtorUseCase(debtor: person.asRight());
+    if (result.isRight()) return result.asRight();
+    if (result.asLeft() is! DebtorNicknameAlreadyExistsFailure) return null;
+
+    final people = await _loadDebtorsUseCase();
+    return people.fold(
+      (_) => null,
+      (people) => people.where((saved) => saved.hasNickname(name)).firstOrNull,
+    );
   }
 }

@@ -1,18 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 
 /// A full-screen message in place of the Home's content: an icon in a
-/// circle, a title, a line of explanation and one action, as in `HomeVazia`
+/// circle, a title, a line of explanation and its actions, as in `HomeVazia`
 /// and `HomeErro`.
 class HomeMessage extends StatelessWidget {
+  /// The main action: a 52 px pill as wide as its label, as drawn.
+  static final ButtonStyle primaryButtonStyle = FilledButton.styleFrom(
+    minimumSize: const Size(0, OweMeSizes.bottomActionButton),
+    padding: const EdgeInsets.symmetric(horizontal: OweMeSpacing.s24),
+    iconSize: 20,
+  );
+
+  /// A secondary action under the main one: text only, 48 px tall.
+  static final ButtonStyle secondaryButtonStyle = TextButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: OweMeSpacing.s12),
+    textStyle: OweMeTextStyles.botaoTexto,
+  );
+
+  // The artboards draw these a step above the screen's own title and body
+  // tokens: a 22 px title and 15 px text.
+  static final TextStyle _titleStyle = OweMeTextStyles.tituloTela.copyWith(
+    fontSize: 22,
+    fontVariations: const [FontVariation('opsz', 22)],
+  );
+  static final TextStyle _bodyStyle = OweMeTextStyles.corpo.copyWith(
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+    fontVariations: const [FontVariation('opsz', 15)],
+  );
+
   final IconData icon;
   final Color iconColor;
   final Color iconBackgroundColor;
   final String title;
   final String body;
-  final Widget action;
+
+  /// The buttons, top to bottom, 4 px apart.
+  final List<Widget> actions;
 
   const HomeMessage({
     super.key,
@@ -21,7 +49,7 @@ class HomeMessage extends StatelessWidget {
     required this.iconBackgroundColor,
     required this.title,
     required this.body,
-    required this.action,
+    required this.actions,
   });
 
   @override
@@ -58,22 +86,21 @@ class HomeMessage extends StatelessWidget {
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: OweMeTextStyles.tituloTela.copyWith(
-                  color: neutral.tinta,
-                ),
+                style: _titleStyle.copyWith(color: neutral.tinta),
               ),
             ),
             const SizedBox(height: OweMeSpacing.s8),
             Text(
               body,
               textAlign: TextAlign.center,
-              style: OweMeTextStyles.corpo.copyWith(
-                fontWeight: FontWeight.w400,
-                color: neutral.tinta2,
-              ),
+              style: _bodyStyle.copyWith(color: neutral.tinta2),
             ),
             const SizedBox(height: OweMeSpacing.s20),
-            action,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: OweMeSpacing.s4,
+              children: actions,
+            ),
           ],
         ),
       ),

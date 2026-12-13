@@ -6,8 +6,11 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/failures/debtor_failures.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/validation/failures/amount_validation_failures.dart';
+import 'package:owe_me/src/domain/validation/failures/nickname_validation_failures.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
@@ -15,6 +18,10 @@ import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
+
+class FakeDebtor extends Fake implements Debtor {}
 
 void main() {
   const amount = Money(cents: 3200);
@@ -27,12 +34,16 @@ void main() {
   final bia = Debtor.create(id: 3, nickname: 'Bia').asRight();
 
   late MockLoadDebtors loadDebtors;
+  late MockAddDebtor addDebtor;
   late RecordValueStepBloc bloc;
   late List<RecordValueStepState> states;
   late StreamSubscription<RecordValueStepState> statesSubscription;
 
+  setUpAll(() => registerFallbackValue(FakeDebtor()));
+
   setUp(() {
     loadDebtors = MockLoadDebtors();
+    addDebtor = MockAddDebtor();
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana, carlos]));
   });
 
@@ -46,7 +57,11 @@ void main() {
   Future<void> openStep([
     RecordValueStepSetup setup = const RecordValueStepSetup(),
   ]) async {
-    bloc = RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors);
+    bloc = RecordValueStepBloc(
+      setup: setup,
+      loadDebtors: loadDebtors,
+      addDebtor: addDebtor,
+    );
     states = [];
     statesSubscription = bloc.stream.listen(states.add);
     bloc.add(const RecordValueStepLoadDebtorsRequested());
@@ -345,6 +360,197 @@ void main() {
         ),
       );
       expect(bloc.state.status, FormStatus.initial);
+    });
+  });
+
+  group('the first record, with no people yet (PrimeiraAnotacao)', () {
+    final saved = Debtor.create(id: 7, nickname: 'Ana Paula').asRight();
+
+    setUp(() {
+      when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) async => Right(saved));
+    });
+
+    /// Opens the step with no people, the amount and the name filled in.
+    Future<void> fillIn({String name = 'Ana Paula'}) async {
+      await openStep(const RecordValueStepSetup(amount: amount));
+      await send(RecordValueStepNewPersonNameChanged(name: name));
+    }
+
+    test('asks for the new person\'s name when there is nobody', () async {
+      await openStep();
+
+      expect(bloc.state.isFirstRecord, isTrue);
+      expect(bloc.state.newPersonName.value, isEmpty);
+      expect(bloc.state.newPersonName.showError, isFalse);
+    });
+
+    test('offers the chips when there are people', () async {
+      when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
+
+      await openStep();
+
+      expect(bloc.state.isFirstRecord, isFalse);
+    });
+
+    test('a failed load is not taken for an empty list', () async {
+      when(() => loadDebtors()).thenAnswer((_) async => Left(DefaultFailure()));
+
+      await openStep();
+
+      expect(bloc.state.isFirstRecord, isFalse);
+    });
+
+    test('validates the name with NicknameRules, showing the error only '
+        'after "Continuar"', () async {
+      await fillIn(name: '   ');
+      expect(bloc.state.newPersonName.failure, isA<NicknameEmptyFailure>());
+      expect(bloc.state.newPersonName.showError, isFalse);
+
+      await send(const RecordValueStepContinueRequested());
+      expect(bloc.state.newPersonName.showError, isTrue);
+      expect(bloc.state.showDebtorError, isFalse);
+
+      await send(const RecordValueStepNewPersonNameChanged(name: 'Ana'));
+      expect(bloc.state.newPersonName.isValid, isTrue);
+      expect(bloc.state.newPersonName.showError, isFalse);
+    });
+
+    test('"Continuar" with no name fails without saving anyone', () async {
+      await fillIn(name: '');
+
+      await send(const RecordValueStepContinueRequested());
+
+      expect(states.map((state) => state.status), contains(FormStatus.error));
+      verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+    });
+
+    test(
+      '"Continuar" with a zero amount fails without saving anyone',
+      () async {
+        await openStep();
+        await send(
+          const RecordValueStepNewPersonNameChanged(name: 'Ana Paula'),
+        );
+
+        await send(const RecordValueStepContinueRequested());
+
+        expect(bloc.state.amount.showError, isTrue);
+        verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+      },
+    );
+
+    test('"Continuar" saves the person, trimmed, and hands them on', () async {
+      await fillIn(name: '  Ana Paula ');
+
+      await send(const RecordValueStepContinueRequested());
+
+      final added =
+          verify(() => addDebtor(debtor: captureAny(named: 'debtor')))
+                  .captured
+                  .single
+              as Debtor;
+      expect(added.nickname, 'Ana Paula');
+      final success = states.singleWhere(
+        (state) => state.status == FormStatus.success,
+      );
+      expect(
+        success.result,
+        RecordValueStepResult(
+          kind: RecordKind.theyOweMe,
+          debtor: saved,
+          amount: amount,
+        ),
+      );
+      expect(bloc.state.status, FormStatus.initial);
+    });
+
+    test('back from the next step, "Continuar" goes on with the person it '
+        'already saved', () async {
+      await fillIn();
+      await send(const RecordValueStepContinueRequested());
+
+      await send(const RecordValueStepContinueRequested());
+
+      verify(() => addDebtor(debtor: any(named: 'debtor'))).called(1);
+      final successes = states.where(
+        (state) => state.status == FormStatus.success,
+      );
+      expect(successes.map((state) => state.result.debtor), [saved, saved]);
+    });
+
+    test('a changed name saves another person', () async {
+      final bia = Debtor.create(id: 8, nickname: 'Bia').asRight();
+      await fillIn();
+      await send(const RecordValueStepContinueRequested());
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) async => Right(bia));
+
+      await send(const RecordValueStepNewPersonNameChanged(name: 'Bia'));
+      await send(const RecordValueStepContinueRequested());
+
+      verify(() => addDebtor(debtor: any(named: 'debtor'))).called(2);
+      expect(
+        states.lastWhere((state) => state.status == FormStatus.success).result,
+        RecordValueStepResult(
+          kind: RecordKind.theyOweMe,
+          debtor: bia,
+          amount: amount,
+        ),
+      );
+    });
+
+    test('a name someone already has goes on with that person', () async {
+      when(() => addDebtor(debtor: any(named: 'debtor'))).thenAnswer(
+        (_) async => const Left(DebtorNicknameAlreadyExistsFailure()),
+      );
+      await fillIn(name: 'ana paula');
+      when(() => loadDebtors()).thenAnswer((_) async => Right([carlos, ana]));
+
+      await send(const RecordValueStepContinueRequested());
+
+      final success = states.singleWhere(
+        (state) => state.status == FormStatus.success,
+      );
+      expect(success.result.debtor, ana);
+    });
+
+    test('a failed save shows the error and stays', () async {
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) async => Left(DefaultFailure()));
+      await fillIn();
+
+      await send(const RecordValueStepContinueRequested());
+
+      expect(
+        states.map((state) => state.status),
+        isNot(contains(FormStatus.success)),
+      );
+      expect(bloc.state.newPersonSaveFailed, isTrue);
+
+      await send(const RecordValueStepNewPersonNameChanged(name: 'Ana'));
+      expect(bloc.state.newPersonSaveFailed, isFalse);
+    });
+
+    test('a second "Continuar" while saving is dropped', () async {
+      final saving = Completer<Either<Failure, Debtor>>();
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) => saving.future);
+      await fillIn();
+
+      bloc
+        ..add(const RecordValueStepContinueRequested())
+        ..add(const RecordValueStepContinueRequested());
+      await pumpEventQueue();
+      saving.complete(Right(saved));
+      await pumpEventQueue();
+
+      verify(() => addDebtor(debtor: any(named: 'debtor'))).called(1);
+      expect(
+        states.where((state) => state.status == FormStatus.success),
+        hasLength(1),
+      );
     });
   });
 }

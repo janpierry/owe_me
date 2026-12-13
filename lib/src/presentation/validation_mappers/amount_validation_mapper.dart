@@ -4,7 +4,7 @@ extension AmountFailureDisplay on AmountValidationFailure {
   String get uiMessage {
     switch (this) {
       case AmountZeroOrLessFailure():
-        return 'Valor deve ser maior que zero.';
+        return 'Digite um valor maior que zero.';
       case AmountExceedsLimitFailure():
         return 'Valor excede o limite máximo.';
     }

@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
@@ -11,19 +12,27 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
+import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_value_step_container.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/debtor_page.dart';
+import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_person_row.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_summary_card.dart';
@@ -38,6 +47,18 @@ class MockLoadDebtorMonetaryRecordHistory extends Mock
 
 class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
     implements RemoveMonetaryRecordAndUpdateDebtor {}
+
+class MockLoadDebtorFavoriteDebts extends Mock
+    implements LoadDebtorFavoriteDebts {}
+
+class MockLoadDebtorFavoriteCredits extends Mock
+    implements LoadDebtorFavoriteCredits {}
+
+class MockAddFavoriteDescription extends Mock
+    implements AddFavoriteDescription {}
+
+class MockRemoveFavoriteDescription extends Mock
+    implements RemoveFavoriteDescription {}
 
 void main() {
   final getIt = GetIt.instance;
@@ -87,6 +108,11 @@ void main() {
     when(() => loadHistory(any()))
         .thenAnswer((_) async => const Right(<MonetaryRecord>[]));
 
+    // The record flow's second step, where the first record goes on to.
+    final loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
+    when(() => loadFavoriteDebts(any()))
+        .thenAnswer((_) async => const Right([]));
+
     getIt
       ..registerFactory<HomeDebtorsBloc>(
         () => HomeDebtorsBloc(loadDebtors: loadDebtors),
@@ -102,8 +128,24 @@ void main() {
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: addDebtor,
+        ),
+      )
+      ..registerFactoryParam<
+        RecordDescriptionStepBloc,
+        RecordDescriptionStepSetup,
+        void
+      >(
+        (setup, _) => RecordDescriptionStepBloc(
+          setup: setup,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
+          addFavoriteDescription: MockAddFavoriteDescription(),
+          removeFavoriteDescription: MockRemoveFavoriteDescription(),
+        ),
       );
   });
 
@@ -118,7 +160,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(theme: OweMeTheme.light, home: const HomeContainer()),
+      MaterialApp(
+        theme: OweMeTheme.light,
+        // Home reloads when the user comes back to it, as in the app.
+        navigatorObservers: [appRouteObserver],
+        home: const HomeContainer(),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -265,15 +312,90 @@ void main() {
     });
   });
 
-  group('with no people', () {
-    testWidgets(
-      'the empty state\'s "Adicionar pessoa" opens "Nova pessoa", and Home then lists the person',
-      (tester) async {
-        storedPeople = [];
-        await openHome(tester);
-        expect(find.text('Sua caderneta está em branco'), findsOneWidget);
+  group('with no people (HomeVazia)', () {
+    setUp(() => storedPeople = []);
 
-        await tester.tap(find.text('Adicionar pessoa'));
+    testWidgets('says the notebook is blank and offers both ways in', (
+      tester,
+    ) async {
+      await openHome(tester);
+
+      expect(find.text('Sua caderneta está em branco'), findsOneWidget);
+      expect(
+        find.text(
+          'Anote o que você comprou para alguém. Se a pessoa ainda não está '
+          'aqui, ela é criada na mesma tela.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'Fazer a primeira anotação'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(TextButton, 'Só adicionar uma pessoa'),
+        findsOneWidget,
+      );
+      // At least 52 px: the test font wraps the label, and the button grows.
+      final firstRecord = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Fazer a primeira anotação'),
+      );
+      expect(firstRecord.style!.minimumSize!.resolve({})!.height, 52);
+    });
+
+    testWidgets('has no "Anotar" button', (tester) async {
+      await openHome(tester);
+
+      expect(anotar, findsNothing);
+    });
+
+    testWidgets(
+      '"Fazer a primeira anotação" opens the record flow\'s "Primeira '
+      'anotação", which asks for the person\'s name',
+      (tester) async {
+        await openHome(tester);
+
+        await tester.tap(find.text('Fazer a primeira anotação'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(RecordValueStepPage), findsOneWidget);
+        expect(find.text('Primeira anotação'), findsOneWidget);
+        expect(find.text('Nome da pessoa'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'the first record\'s person, saved on "Continuar", is on Home when the '
+      'user turns back',
+      (tester) async {
+        await openHome(tester);
+        await tester.tap(find.text('Fazer a primeira anotação'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField).first, '15000');
+        await tester.enterText(find.byType(TextField).last, 'Júlia');
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Voltar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Fechar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sua caderneta está em branco'), findsNothing);
+        expect(find.text('Júlia'), findsOneWidget);
+        expect(anotar, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '"Só adicionar uma pessoa" opens "Nova pessoa", and Home then lists '
+      'the person',
+      (tester) async {
+        await openHome(tester);
+
+        await tester.tap(find.text('Só adicionar uma pessoa'));
         await tester.pumpAndSettle();
         expect(find.byType(NewPersonSheet), findsOneWidget);
 
@@ -284,13 +406,6 @@ void main() {
         expect(anotar, findsOneWidget);
       },
     );
-
-    testWidgets('has no "Anotar" button', (tester) async {
-      storedPeople = [];
-      await openHome(tester);
-
-      expect(anotar, findsNothing);
-    });
   });
 
   group('when loading fails', () {
@@ -303,6 +418,33 @@ void main() {
       expect(anotar, findsNothing);
     });
 
+    testWidgets(
+      'matches HomeErro: the title, the reassurance and a 52 px "Tentar de '
+      'novo"',
+      (tester) async {
+        loadingFails = true;
+        await openHome(tester);
+
+        expect(
+          find.text(
+            'Seus dados continuam salvos neste aparelho. Tente de novo; se não '
+            'resolver, feche e abra o app.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        final retry = find.ancestor(
+          of: find.text('Tentar de novo'),
+          matching: find.byType(FilledButton),
+        );
+        expect(
+          find.descendant(of: retry, matching: find.byIcon(Icons.refresh)),
+          findsOneWidget,
+        );
+        expect(tester.getSize(retry).height, 52);
+      },
+    );
+
     testWidgets('"Tentar de novo" loads the people again', (tester) async {
       loadingFails = true;
       await openHome(tester);
@@ -314,6 +456,59 @@ void main() {
       expect(find.text('Não deu para abrir sua caderneta'), findsNothing);
       expect(find.text('Ana'), findsOneWidget);
       expect(anotar, findsOneWidget);
+    });
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('at 1.3× text, in Inter', () {
+    // As long as a nickname can be (`NicknameRules.maxLength`).
+    const longNickname = 'Maria Aparecida dos Santos Albuquerque de Oliveira';
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+    });
+
+    testWidgets(
+      'the list fits, with long nicknames cut with "…" and the largest '
+      'balances',
+      (tester) async {
+        storedPeople = [
+          person(1, longNickname, cents: Money.max.cents),
+          person(2, 'Tio Carlos', cents: -Money.max.cents),
+          person(3, 'Bia'),
+        ];
+        await openHome(tester);
+
+        expect(tester.takeException(), isNull);
+        final name = tester.widget<Text>(find.text(longNickname));
+        expect(name.overflow, TextOverflow.ellipsis);
+        expect(name.maxLines, 1);
+      },
+    );
+
+    testWidgets('the empty state fits', (tester) async {
+      storedPeople = [];
+      await openHome(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Fazer a primeira anotação'), findsOneWidget);
+    });
+
+    testWidgets('the error state fits', (tester) async {
+      loadingFails = true;
+      await openHome(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tentar de novo'), findsOneWidget);
     });
   });
 }

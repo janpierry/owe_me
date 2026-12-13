@@ -139,7 +139,7 @@ class _FavoritesSection extends StatelessWidget {
   static const _hint =
       'Para guardar uma descrição nova, escreva acima e toque na estrela.';
   static const _editingNote =
-      'Toque no ✕ para tirar dos favoritos. As anotações antigas não mudam.';
+      'Toque no ✕ para tirar das favoritas. As anotações antigas não mudam.';
 
   final RecordDescriptionStepState state;
 

@@ -36,10 +36,11 @@ class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
     });
   }
 
-  FutureOr<void> _addDebtor(
-    HomeDebtorAdded event,
-    Emitter<HomeDebtorsState> emit,
-  ) {
+  void _addDebtor(HomeDebtorAdded event, Emitter<HomeDebtorsState> emit) {
+    // Closing the sheet also reloads Home (`RouteReturnListener`), and that
+    // reload may already have listed them.
+    if (_debtors.any((listed) => listed.id == event.debtor.id)) return;
+
     // A new list, not the old one grown: the state compares its list by
     // content, so a mutated list would equal the previous state and be
     // dropped. It goes last, as the database lists people in insertion order.

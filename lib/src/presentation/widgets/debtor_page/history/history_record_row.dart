@@ -62,56 +62,69 @@ class HistoryRecordRow extends StatelessWidget {
                 horizontal: OweMeSpacing.s16,
                 vertical: 10,
               ),
-              child: Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      width: _iconCircleDiameter,
-                      height: _iconCircleDiameter,
-                      decoration: BoxDecoration(
-                        color: kind.iconBackgroundColor(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        kind.icon,
-                        size: 20,
-                        color: kind.iconColor(context),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: Container(
+                        width: _iconCircleDiameter,
+                        height: _iconCircleDiameter,
+                        decoration: BoxDecoration(
+                          color: kind.iconBackgroundColor(context),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          kind.icon,
+                          size: 20,
+                          color: kind.iconColor(context),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: OweMeSpacing.s12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          HistoryLabels.recordTitle(record),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: OweMeTextStyles.corpo.copyWith(
-                            color: neutral.tinta,
+                    const SizedBox(width: OweMeSpacing.s12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            HistoryLabels.recordTitle(record),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: OweMeTextStyles.corpo.copyWith(
+                              color: neutral.tinta,
+                            ),
                           ),
-                        ),
-                        Text(
-                          HistoryLabels.recordSubtitle(record, now: now),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: OweMeTextStyles.secundario.copyWith(
-                            color: neutral.tinta2,
+                          Text(
+                            HistoryLabels.recordSubtitle(record, now: now),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: OweMeTextStyles.secundario.copyWith(
+                              color: neutral.tinta2,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: OweMeSpacing.s12),
-                  MoneyText(
-                    record.amount.value,
-                    variant: MoneyTextVariant.row,
-                    sign: kind.sign,
-                    color: kind.moneyColor(context),
-                  ),
-                ],
+                    const SizedBox(width: OweMeSpacing.s12),
+                    // A huge amount shrinks past half the row instead of
+                    // pushing the title out (§5, "Detalhes gerais").
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth / 2,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: MoneyText(
+                          record.amount.value,
+                          variant: MoneyTextVariant.row,
+                          sign: kind.sign,
+                          color: kind.moneyColor(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

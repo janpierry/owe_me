@@ -1,9 +1,11 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
@@ -12,6 +14,7 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
@@ -56,6 +59,8 @@ import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_f
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
 
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
@@ -222,8 +227,11 @@ void main() {
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: MockAddDebtor(),
+        ),
       )
       ..registerFactory<EditPersonBloc>(
         () => EditPersonBloc(
@@ -354,7 +362,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(EditPersonSheet), findsNothing);
-        expect(find.text('Pessoa editada com sucesso'), findsOneWidget);
+        expect(find.text('Pessoa salva'), findsOneWidget);
         expect(find.byType(DebtorPage), findsOneWidget);
 
         await tester.pageBack();
@@ -381,7 +389,7 @@ void main() {
 
         expect(find.byType(DebtorPage), findsNothing);
         expect(find.byType(HomePage), findsOneWidget);
-        expect(find.text('Pessoa excluída com sucesso'), findsOneWidget);
+        expect(find.text('Pessoa excluída'), findsOneWidget);
         expect(find.text('Ana'), findsNothing);
         // Home is the only route left: there is nothing to go back to.
         expect(
@@ -771,6 +779,14 @@ void main() {
           find.byType(RemoveDebtorMonetaryRecordConfirmationDialog),
           findsOneWidget,
         );
+        expect(find.text('Excluir esta anotação?'), findsOneWidget);
+        expect(
+          find.text(
+            'Ela sai do histórico e o saldo é recalculado. Não dá para '
+            'desfazer.',
+          ),
+          findsOneWidget,
+        );
 
         await tester.tap(find.text('Excluir'));
         await tester.pumpAndSettle();
@@ -787,6 +803,30 @@ void main() {
         expect(find.text('Nada anotado com Ana'), findsOneWidget);
       },
     );
+
+    testWidgets('a removal that fails says so in Portuguese', (tester) async {
+      shrinkText(tester);
+      storedRecords = [debt('Cinema', thisMonth)];
+      when(
+        () => removeMonetaryRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => const Left(DefaultFailure()));
+      await openAnasPage(tester);
+
+      await tester.longPress(find.text('Cinema'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Não foi possível excluir a anotação. Tente de novo.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unexpected'), findsNothing);
+      expect(find.text('Cinema'), findsOneWidget);
+    });
 
     testWidgets('cancelling the removal keeps the record', (tester) async {
       shrinkText(tester);
@@ -880,5 +920,91 @@ void main() {
         expect(homeBalance(4200), findsWidgets);
       },
     );
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('at 1.3× text, in Inter', () {
+    // As long as a nickname and a description can be (`NicknameRules` and
+    // `DescriptionRules`).
+    const longNickname = 'Maria Aparecida dos Santos Albuquerque de Oliveira';
+    final longDescription = 'Presente de aniversário ' * 4;
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, 1);
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    /// Opens the page of [storedDebtor] from Home on a phone-sized screen,
+    /// at 1.3× text.
+    Future<void> openPage(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OweMeTheme.light,
+          home: const HomeContainer(),
+          navigatorObservers: [appRouteObserver],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(storedDebtor.nickname));
+      await tester.pumpAndSettle();
+      expect(find.byType(DebtorPage), findsOneWidget);
+    }
+
+    for (final (standing, cents) in [
+      ('owes you', Money.max.cents),
+      ('you owe', -Money.max.cents),
+    ]) {
+      testWidgets(
+        'fits a long nickname, a long description and the largest amounts, '
+        'when $standing',
+        (tester) async {
+          storedDebtor = Debtor.create(
+            id: 1,
+            nickname: longNickname,
+            totalDebt: Money(cents: cents),
+          ).asRight();
+          storedRecords = [
+            OweRecord.create(
+              id: 1,
+              amount: RecordAmount.create(Money.max).asRight(),
+              description: longDescription.trim(),
+              date: day,
+              oweType: OweType.debt,
+            ).asRight(),
+            PaymentRecord(
+              id: 2,
+              amount: RecordAmount.create(Money.max).asRight(),
+              date: day,
+              paymentMethod: PaymentMethod.pix,
+            ),
+          ];
+
+          await openPage(tester);
+
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('fits a long nickname when settled, with no history', (
+      tester,
+    ) async {
+      storedDebtor = Debtor.create(id: 1, nickname: longNickname).asRight();
+
+      await openPage(tester);
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }

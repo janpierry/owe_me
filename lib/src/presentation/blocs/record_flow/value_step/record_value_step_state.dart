@@ -14,6 +14,18 @@ final class RecordValueStepState extends Equatable {
 
   final Debtor? selectedDebtor;
 
+  /// Whether there was nobody to choose when the people loaded
+  /// (`PrimeiraAnotacao`). The chips give way to a field for the new person's
+  /// [newPersonName], and "Continuar" saves them.
+  final bool isFirstRecord;
+
+  /// The name typed for the new person in the first record, validated with
+  /// `NicknameRules`.
+  final ValidatableNicknameState newPersonName;
+
+  /// Whether saving the new person failed for a reason other than the name.
+  final bool newPersonSaveFailed;
+
   /// Whether "Continuar" was tapped at least once. Errors show only after
   /// that (`AnotarErro`).
   final bool continueAttempted;
@@ -29,6 +41,9 @@ final class RecordValueStepState extends Equatable {
     required this.debtors,
     required this.debtorsStatus,
     this.selectedDebtor,
+    this.isFirstRecord = false,
+    required this.newPersonName,
+    this.newPersonSaveFailed = false,
     this.continueAttempted = false,
     this.status = FormStatus.initial,
   });
@@ -47,16 +62,26 @@ final class RecordValueStepState extends Equatable {
       debtors: canChangePerson ? const [] : [setup.debtor!],
       debtorsStatus: canChangePerson ? FormStatus.loading : FormStatus.success,
       selectedDebtor: setup.debtor,
+      newPersonName: ValidatableNicknameState(
+        value: '',
+        failure: NicknameRules.validate(''),
+      ),
     );
   }
 
   bool get canChangePerson => mode.canChangePerson;
 
-  bool get showDebtorError => continueAttempted && selectedDebtor == null;
+  bool get showDebtorError =>
+      !isFirstRecord && continueAttempted && selectedDebtor == null;
 
-  bool get isValid => amount.isValid && selectedDebtor != null;
+  /// Whether every field is filled in. In the first record the person is the
+  /// typed name, saved only once this holds.
+  bool get isValid =>
+      amount.isValid &&
+      (isFirstRecord ? newPersonName.isValid : selectedDebtor != null);
 
-  /// What "Continuar" hands on. Only valid when [isValid].
+  /// What "Continuar" hands on. Only valid when [isValid], and in the first
+  /// record once the new person is saved.
   RecordValueStepResult get result => RecordValueStepResult(
     kind: kind,
     debtor: selectedDebtor!,
@@ -74,6 +99,9 @@ final class RecordValueStepState extends Equatable {
     FormStatus? debtorsStatus,
     Debtor? selectedDebtor,
     bool removeSelectedDebtor = false,
+    bool? isFirstRecord,
+    ValidatableNicknameState? newPersonName,
+    bool? newPersonSaveFailed,
     bool? continueAttempted,
     FormStatus? status,
   }) {
@@ -86,6 +114,9 @@ final class RecordValueStepState extends Equatable {
       selectedDebtor: removeSelectedDebtor
           ? null
           : (selectedDebtor ?? this.selectedDebtor),
+      isFirstRecord: isFirstRecord ?? this.isFirstRecord,
+      newPersonName: newPersonName ?? this.newPersonName,
+      newPersonSaveFailed: newPersonSaveFailed ?? this.newPersonSaveFailed,
       continueAttempted: continueAttempted ?? this.continueAttempted,
       status: status ?? this.status,
     );
@@ -99,6 +130,9 @@ final class RecordValueStepState extends Equatable {
     debtors,
     debtorsStatus,
     selectedDebtor,
+    isFirstRecord,
+    newPersonName,
+    newPersonSaveFailed,
     continueAttempted,
     status,
   ];

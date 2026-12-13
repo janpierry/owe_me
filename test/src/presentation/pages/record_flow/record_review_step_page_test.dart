@@ -16,6 +16,7 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
@@ -65,6 +66,8 @@ class MockRemoveFavoriteDescription extends Mock
     implements RemoveFavoriteDescription {}
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
 
 class FakeFavoriteDescription extends Fake implements FavoriteDescription {}
 
@@ -143,8 +146,11 @@ void main() {
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
     getIt
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: MockAddDebtor(),
+        ),
       )
       ..registerFactoryParam<
         RecordDescriptionStepBloc,

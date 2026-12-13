@@ -8,6 +8,7 @@ import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
@@ -43,6 +44,8 @@ import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_am
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
 
 class MockAddFavoriteDescription extends Mock
     implements AddFavoriteDescription {}
@@ -126,8 +129,11 @@ void main() {
 
     getIt
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: MockAddDebtor(),
+        ),
       )
       ..registerFactoryParam<
         RecordDescriptionStepBloc,

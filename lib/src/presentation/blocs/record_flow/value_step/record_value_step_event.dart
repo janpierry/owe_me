@@ -42,7 +42,8 @@ final class RecordValueStepDebtorSelected extends RecordValueStepEvent {
   List<Object?> get props => [debtor];
 }
 
-/// The "Nova pessoa" sheet saved [debtor]: it joins the chips, selected.
+/// The "Nova pessoa" sheet saved [debtor], or picked the person who already
+/// has the typed nickname: they join the chips, selected.
 final class RecordValueStepPersonAdded extends RecordValueStepEvent {
   final Debtor debtor;
 
@@ -50,6 +51,16 @@ final class RecordValueStepPersonAdded extends RecordValueStepEvent {
 
   @override
   List<Object?> get props => [debtor];
+}
+
+/// The new person's name changed, in the first record (`PrimeiraAnotacao`).
+final class RecordValueStepNewPersonNameChanged extends RecordValueStepEvent {
+  final String name;
+
+  const RecordValueStepNewPersonNameChanged({required this.name});
+
+  @override
+  List<Object?> get props => [name];
 }
 
 /// "Continuar", or the keyboard's ✓.

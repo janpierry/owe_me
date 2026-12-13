@@ -427,7 +427,7 @@ void main() {
       expect(find.text('Concluir'), findsOneWidget);
       expect(
         find.text(
-          'Toque no ✕ para tirar dos favoritos. As anotações antigas não '
+          'Toque no ✕ para tirar das favoritas. As anotações antigas não '
           'mudam.',
         ),
         findsOneWidget,
