@@ -14,16 +14,27 @@ import 'package:owe_me/src/presentation/models/enums/money_sign.dart';
 /// [oweType] and [isPayment] map back.
 enum RecordKind {
   /// They owe me: an [OweType.debt]. Raises their balance.
-  theyOweMe(label: 'Me deve', icon: Icons.north_east, sign: MoneySign.plus),
+  theyOweMe(
+    label: 'Me deve',
+    icon: Icons.north_east,
+    sign: MoneySign.plus,
+    personQuestion: 'Quem te deve?',
+  ),
 
   /// I owe them: an [OweType.credit]. Lowers their balance.
-  iOweThem(label: 'Eu devo', icon: Icons.south_west, sign: MoneySign.minus),
+  iOweThem(
+    label: 'Eu devo',
+    icon: Icons.south_west,
+    sign: MoneySign.minus,
+    personQuestion: 'Para quem você deve?',
+  ),
 
   /// They paid me: a [PaymentRecord]. Lowers their balance.
   theyPaidMe(
     label: 'Me pagou',
     icon: Icons.check_circle_outline,
     sign: MoneySign.minus,
+    personQuestion: 'Quem te pagou?',
   );
 
   /// pt-BR label of the type button and of the record row.
@@ -36,10 +47,16 @@ enum RecordKind {
   /// amount in the history.
   final MoneySign sign;
 
+  /// The label above the person chips in the record flow's first step. Read
+  /// with the chosen person it makes a sentence ("Quem te deve? Ana Paula"),
+  /// so a wrong type sounds wrong (`docs/design/proposta.md` §3.3).
+  final String personQuestion;
+
   const RecordKind({
     required this.label,
     required this.icon,
     required this.sign,
+    required this.personQuestion,
   });
 
   /// The kind preselected in a new record: about 99% of records are

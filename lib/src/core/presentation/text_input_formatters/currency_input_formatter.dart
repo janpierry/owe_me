@@ -2,16 +2,24 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 class CurrencyInputFormatter extends TextInputFormatter {
+  /// Whether the text starts with "R$". Off where the field draws the symbol
+  /// apart, smaller, as the record flow's amount does.
+  final bool withSymbol;
+
   int _numericValue = 0;
   final _maxDigits = 14;
 
+  CurrencyInputFormatter({this.withSymbol = true});
+
   String formatNumber(int valueInCents) {
     //TODO adapt this to the user's locale
-    final ptBRFormatter = NumberFormat.currency(
-      locale: "pt_BR",
-      symbol: "R\$",
-      decimalDigits: 2,
-    );
+    final ptBRFormatter = withSymbol
+        ? NumberFormat.currency(
+            locale: "pt_BR",
+            symbol: "R\$",
+            decimalDigits: 2,
+          )
+        : NumberFormat.decimalPatternDigits(locale: "pt_BR", decimalDigits: 2);
     // final enUSFormatter = NumberFormat.currency(
     //   locale: "en_US",
     //   symbol: "\$",

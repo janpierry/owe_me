@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
+import 'package:owe_me/src/presentation/models/enums/form_status.dart';
+import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_field_error.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_person_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_type_buttons.dart';
+import 'package:owe_me/src/presentation/widgets/shared/set_debtor_dialog.dart';
+
+/// The fields of the record flow's first step, top to bottom: what it was
+/// (the type), how much, and with whom (`AnotarValor`, `AnotarErro`).
+class RecordValueStepBody extends StatelessWidget {
+  static const _sideMargin = EdgeInsets.symmetric(
+    horizontal: OweMeSpacing.screenMargin,
+  );
+
+  final RecordValueStepState state;
+  final FocusNode amountFocusNode;
+
+  const RecordValueStepBody({
+    super.key,
+    required this.state,
+    required this.amountFocusNode,
+  });
+
+  Future<void> _showAddDebtorDialog(BuildContext context) {
+    final bloc = context.read<RecordValueStepBloc>();
+    return showDialog(
+      context: context,
+      builder: (context) => SetDebtorDialog(
+        onSetDebtorPressed: (nickname) =>
+            bloc.add(RecordValueStepAddDebtorRequested(nickname: nickname)),
+      ),
+    );
+  }
+
+  /// Away from a debt or a payment only when the step allows it: from a
+  /// review, the other family is dimmed.
+  Set<RecordKind> get _enabledKinds => {
+    for (final kind in RecordKind.values)
+      if (state.mode.canChangeFamily || kind.isPayment == state.kind.isPayment)
+        kind,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final bloc = context.read<RecordValueStepBloc>();
+    final amountError = state.amount.showError
+        ? state.amount.failure?.uiMessage
+        : null;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 12, bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: _sideMargin,
+            child: _Section(
+              label: 'Tipo',
+              child: RecordTypeButtons(
+                selected: state.kind,
+                enabled: _enabledKinds,
+                onChanged: (kind) =>
+                    bloc.add(RecordValueStepKindChanged(kind: kind)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Padding(
+            padding: _sideMargin,
+            child: _Section(
+              label: 'Valor',
+              error: amountError,
+              child: RecordAmountField(
+                amount: state.amount.value,
+                hasError: amountError != null,
+                focusNode: amountFocusNode,
+                autofocus: true,
+                onChanged: (amount) =>
+                    bloc.add(RecordValueStepAmountChanged(amount: amount)),
+                onSubmitted: () =>
+                    bloc.add(const RecordValueStepContinueRequested()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _Section(
+            label: state.kind.personQuestion,
+            error: _debtorError,
+            // The chips run to the screen's edges; the label and the error
+            // keep the margins.
+            padding: _sideMargin,
+            child: RecordPersonChips(
+              debtors: state.debtors,
+              isSelected: state.isSelected,
+              padding: _sideMargin,
+              onSelected: state.canChangePerson
+                  ? (debtor) =>
+                        bloc.add(RecordValueStepDebtorSelected(debtor: debtor))
+                  : null,
+              onAddPressed: state.canChangePerson
+                  ? () => _showAddDebtorDialog(context)
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String? get _debtorError {
+    if (state.showDebtorError) return 'Escolha uma pessoa.';
+    if (state.debtorsStatus == FormStatus.error) {
+      return 'Não foi possível carregar as pessoas.';
+    }
+    return null;
+  }
+}
+
+/// A field with its label above and, when there is one, its error below.
+/// The label turns red with the error (`AnotarErro`).
+class _Section extends StatelessWidget {
+  final String label;
+  final String? error;
+  final Widget child;
+
+  /// Around the label and the error only.
+  final EdgeInsetsGeometry padding;
+
+  const _Section({
+    required this.label,
+    required this.child,
+    this.error,
+    this.padding = EdgeInsets.zero,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final error = this.error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: padding,
+          child: Text(
+            label,
+            style: OweMeTextStyles.rotulo.copyWith(
+              fontWeight: FontWeight.w600,
+              color: error != null
+                  ? Theme.of(context).colorScheme.error
+                  : context.neutralColors.tinta2,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        child,
+        if (error != null) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: padding,
+            child: RecordFieldError(message: error),
+          ),
+        ],
+      ],
+    );
+  }
+}
