@@ -59,7 +59,7 @@ class _OweMeDatePickerState extends State<OweMeDatePicker> {
       readOnly: true,
       onTap: () => _selectDate(context),
       decoration: InputDecoration(
-        hintText: 'Select a date',
+        hintText: 'Selecione uma data',
         contentPadding: const EdgeInsets.all(12),
         filled: true,
         fillColor: OweMeColors.surfaceWhite,
