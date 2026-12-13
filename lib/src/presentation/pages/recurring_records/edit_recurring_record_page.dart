@@ -24,9 +24,10 @@ import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_lab
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area.dart';
 
 /// "Editar repetição" (`EditarRepeticao`, `docs/design/proposta.md` §3.7 C):
-/// the amount (with "Antes: R$ X"), the description, the day of the month
-/// and "Até quando" of an active recurrence. A note says the changes start
-/// at the next record and the ones already created keep their amount.
+/// the amount (with "Antes: R$ X" once it changes), the description, the
+/// day of the month and "Até quando" of an active recurrence. A note says
+/// the changes start at the next record and the ones already created keep
+/// their amount.
 ///
 /// "Salvar" saves the new terms; "Encerrar" asks, then ends it. Either one
 /// closes the page with its [RecurrenceEditResult].
@@ -110,6 +111,7 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
       listener: _listen,
       builder: (context, state) {
         final kind = RecordKind.fromOweType(state.recurrence.oweType);
+        final savedAmount = state.recurrence.amount.value;
         return Scaffold(
           appBar: RecordFlowAppBar(
             title: 'Editar repetição',
@@ -135,8 +137,11 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                         error: state.amount.showError
                             ? state.amount.failure?.uiMessage
                             : null,
-                        after:
-                            'Antes: ${MoneyFormatter.toStringCurrency(state.recurrence.amount.value)}',
+                        // Only once the amount differs from the saved one,
+                        // as drawn.
+                        after: state.amount.value == savedAmount
+                            ? null
+                            : 'Antes: ${MoneyFormatter.toStringCurrency(savedAmount)}',
                         child: RecordAmountField(
                           amount: state.amount.value,
                           focusNode: _amountFocus,

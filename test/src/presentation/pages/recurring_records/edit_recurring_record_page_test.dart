@@ -155,12 +155,12 @@ void main() {
     expect(find.text('Ana Paula · Me deve'), findsOneWidget);
   });
 
-  testWidgets('the fields start as the recurrence is, with "Antes" under the '
-      'amount and "Sem fim" on', (tester) async {
+  testWidgets('the fields start as the recurrence is, with "Sem fim" on and '
+      'no "Antes"', (tester) async {
     await openPage(tester);
 
     expect(find.text('Valor'), findsOneWidget);
-    expect(find.text('Antes: ${currency(1500)}'), findsOneWidget);
+    expect(find.textContaining('Antes'), findsNothing);
     expect(find.text('Descrição'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Streaming'), findsOneWidget);
     expect(find.text('Dia do mês'), findsOneWidget);
@@ -173,6 +173,19 @@ void main() {
     expect(selector.selected, {false});
     // No months with "Sem fim".
     expect(find.byTooltip('Menos um mês'), findsNothing);
+  });
+
+  testWidgets('"Antes" shows the saved amount only while the amount differs '
+      '(EditarRepeticao)', (tester) async {
+    await openPage(tester);
+
+    await tester.enterText(amountText(), '1800');
+    await tester.pump();
+    expect(find.text('Antes: ${currency(1500)}'), findsOneWidget);
+
+    await tester.enterText(amountText(), '1500');
+    await tester.pump();
+    expect(find.textContaining('Antes'), findsNothing);
   });
 
   testWidgets("each field's key reads what it does: next, next, then done "
