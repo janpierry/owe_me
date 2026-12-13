@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/domain/enums/owe_type.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_amount_step_container.dart';
-import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_form_container.dart';
+import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/shared/quick_action_button.dart';
 
 class DebtorQuickActionSection extends StatelessWidget {
@@ -10,39 +9,8 @@ class DebtorQuickActionSection extends StatelessWidget {
 
   const DebtorQuickActionSection({super.key, required this.debtor});
 
-  void _navigateToSetPaymentRecordFormPage(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetPaymentRecordFormContainer(
-          recordDebtor: debtor,
-          fromDebtorPage: true,
-        ),
-      ),
-    );
-  }
-
-  void _navigateToSetRecordAmountStepPageAsCredit(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetOweRecordAmountStepContainer(
-          recordDebtor: debtor,
-          oweRecordType: OweType.credit,
-          fromDebtorPage: true,
-        ),
-      ),
-    );
-  }
-
-  void _navigateToSetRecordAmountStepPageAsDebt(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetOweRecordAmountStepContainer(
-          recordDebtor: debtor,
-          oweRecordType: OweType.debt,
-          fromDebtorPage: true,
-        ),
-      ),
-    );
+  void _startRecord(BuildContext context, RecordKind kind) {
+    RecordFlow.start(context, debtor: debtor, kind: kind, fromDebtorPage: true);
   }
 
   @override
@@ -58,20 +26,19 @@ class DebtorQuickActionSection extends StatelessWidget {
           QuickActionButton(
             label: 'Pagamento',
             icon: Icons.credit_card,
-            onPressed: () => _navigateToSetPaymentRecordFormPage(context),
+            onPressed: () => _startRecord(context, RecordKind.theyPaidMe),
           ),
           const SizedBox(width: 8),
           QuickActionButton(
             label: 'Crédito',
             icon: Icons.money_off_csred,
-            onPressed: () =>
-                _navigateToSetRecordAmountStepPageAsCredit(context),
+            onPressed: () => _startRecord(context, RecordKind.iOweThem),
           ),
           const SizedBox(width: 8),
           QuickActionButton(
             label: 'Débito',
             icon: Icons.attach_money,
-            onPressed: () => _navigateToSetRecordAmountStepPageAsDebt(context),
+            onPressed: () => _startRecord(context, RecordKind.theyOweMe),
           ),
         ],
       ),

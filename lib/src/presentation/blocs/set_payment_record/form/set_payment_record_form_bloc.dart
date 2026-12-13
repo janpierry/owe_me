@@ -17,9 +17,11 @@ class SetPaymentRecordFormBloc
     extends Bloc<SetPaymentRecordFormEvent, SetPaymentRecordFormState> {
   SetPaymentRecordFormBloc({
     required PaymentRecordDraft? paymentRecordDraftToReview,
+    Money? initialAmount,
   }) : super(
          SetPaymentRecordFormState.initial(
            paymentRecordDraftToReview: paymentRecordDraftToReview,
+           initialAmount: initialAmount,
          ),
        ) {
     on<SetPaymentRecordFormAmountChanged>(_onAmountChanged);

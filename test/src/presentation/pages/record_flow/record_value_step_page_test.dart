@@ -1,0 +1,466 @@
+import 'package:dartz/dartz.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
+import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
+import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
+import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/presentation/widgets/shared/person_avatar.dart';
+import 'package:owe_me/src/presentation/widgets/shared/set_debtor_dialog.dart';
+
+class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
+
+class FakeDebtor extends Fake implements Debtor {}
+
+void main() {
+  const screen = Size(390, 844);
+  const palette = OweMePalette.light;
+  final ana = Debtor.create(id: 1, nickname: 'Ana Paula').asRight();
+  final carlos = Debtor.create(id: 2, nickname: 'Tio Carlos').asRight();
+  final bia = Debtor.create(id: 3, nickname: 'Bia').asRight();
+
+  late MockLoadDebtors loadDebtors;
+  late MockAddDebtor addDebtor;
+  late List<RecordValueStepResult> continued;
+
+  setUpAll(() => registerFallbackValue(FakeDebtor()));
+
+  setUp(() {
+    loadDebtors = MockLoadDebtors();
+    addDebtor = MockAddDebtor();
+    continued = [];
+    when(() => loadDebtors()).thenAnswer((_) async => Right([ana, carlos]));
+  });
+
+  Future<void> pumpStep(
+    WidgetTester tester, {
+    RecordValueStepSetup setup = const RecordValueStepSetup(),
+    MediaQueryData mediaQuery = const MediaQueryData(),
+  }) async {
+    tester.view
+      ..physicalSize = screen
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: mediaQuery.copyWith(size: screen),
+        child: MaterialApp(
+          theme: OweMeTheme.light,
+          home: BlocProvider(
+            create: (_) => RecordValueStepBloc(
+              setup: setup,
+              loadDebtors: loadDebtors,
+              addDebtor: addDebtor,
+            )..add(const RecordValueStepLoadDebtorsRequested()),
+            child: RecordValueStepPage(
+              onContinue: (context, result) => continued.add(result),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder amountText() => find.descendant(
+    of: find.byType(RecordAmountField),
+    matching: find.byType(TextField),
+  );
+
+  // The test font draws every glyph 1em wide, so the chips are wider than on
+  // a phone and "Nova pessoa" starts past the screen's edge, where the list
+  // keeps it built but offstage.
+  Finder newPersonChip() => find.text('Nova pessoa', skipOffstage: false);
+
+  Finder chipOf(String nickname) =>
+      find.ancestor(of: find.text(nickname), matching: find.byType(InkWell));
+
+  /// Whether the chip of [nickname] is drawn selected: a ✓ instead of the
+  /// avatar.
+  bool isChipSelected(WidgetTester tester, String nickname) {
+    final chip = chipOf(nickname);
+    final hasCheck = find
+        .descendant(of: chip, matching: find.byIcon(Icons.check))
+        .evaluate()
+        .isNotEmpty;
+    final hasAvatar = find
+        .descendant(of: chip, matching: find.byType(PersonAvatar))
+        .evaluate()
+        .isNotEmpty;
+    expect(hasCheck, isNot(hasAvatar));
+    return hasCheck;
+  }
+
+  group('the header', () {
+    testWidgets('shows "Nova anotação" with the steps of a debt', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      expect(find.text('Nova anotação'), findsOneWidget);
+      expect(find.byTooltip('Fechar'), findsOneWidget);
+      expect(find.byType(RecordStepper), findsOneWidget);
+      expect(find.text('Descrição'), findsOneWidget);
+    });
+
+    testWidgets('drops the description step when "Me pagou" is chosen', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Me pagou'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Valor'), findsNWidgets(2)); // indicator and label
+      expect(find.text('Descrição'), findsNothing);
+      expect(find.text('Confira'), findsOneWidget);
+    });
+
+    testWidgets('editing a saved record: "Editar anotação", no indicator', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        setup: RecordValueStepSetup(
+          mode: RecordValueStepMode.edit,
+          debtor: ana,
+          amount: const Money(cents: 3200),
+        ),
+      );
+
+      expect(find.text('Editar anotação'), findsOneWidget);
+      expect(find.byType(RecordStepper), findsNothing);
+    });
+  });
+
+  group('the type buttons', () {
+    testWidgets('start on "Me deve" and read as radio buttons', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpStep(tester);
+
+      expect(
+        tester.getSemantics(find.text('Me deve')),
+        isSemantics(
+          label: 'Me deve',
+          isInMutuallyExclusiveGroup: true,
+          hasCheckedState: true,
+          isChecked: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Eu devo')),
+        isSemantics(
+          label: 'Eu devo',
+          isInMutuallyExclusiveGroup: true,
+          hasCheckedState: true,
+          isChecked: false,
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('one tap switches the type', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Eu devo'));
+      await tester.pumpAndSettle();
+
+      final selected = tester.widget<Text>(find.text('Eu devo'));
+      expect(selected.style!.fontWeight, FontWeight.w600);
+      final unselected = tester.widget<Text>(find.text('Me deve'));
+      expect(unselected.style!.fontWeight, FontWeight.w500);
+    });
+
+    testWidgets('from a payment review, the debts are dimmed and ignored', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpStep(
+        tester,
+        setup: RecordValueStepSetup(
+          mode: RecordValueStepMode.review,
+          kind: RecordKind.theyPaidMe,
+          debtor: ana,
+          amount: const Money(cents: 3200),
+        ),
+      );
+
+      await tester.tap(find.text('Me deve'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quem te pagou?'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Me deve')),
+        isSemantics(hasEnabledState: true, isEnabled: false),
+      );
+      semantics.dispose();
+    });
+  });
+
+  group('the person label', () {
+    testWidgets('follows the type', (tester) async {
+      await pumpStep(tester);
+      expect(find.text('Quem te deve?'), findsOneWidget);
+
+      await tester.tap(find.text('Eu devo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Para quem você deve?'), findsOneWidget);
+      expect(find.text('Quem te deve?'), findsNothing);
+
+      await tester.tap(find.text('Me pagou'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quem te pagou?'), findsOneWidget);
+
+      await tester.tap(find.text('Me deve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quem te deve?'), findsOneWidget);
+    });
+  });
+
+  group('the person chips', () {
+    testWidgets('show everyone with an avatar, and nobody chosen', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      expect(isChipSelected(tester, 'Ana Paula'), isFalse);
+      expect(isChipSelected(tester, 'Tio Carlos'), isFalse);
+      expect(newPersonChip(), findsOneWidget);
+    });
+
+    testWidgets('come with the only person chosen', (tester) async {
+      when(() => loadDebtors()).thenAnswer((_) async => Right([bia]));
+
+      await pumpStep(tester);
+
+      expect(isChipSelected(tester, 'Bia'), isTrue);
+    });
+
+    testWidgets('come with the person the flow started from chosen', (
+      tester,
+    ) async {
+      await pumpStep(tester, setup: RecordValueStepSetup(debtor: carlos));
+
+      expect(isChipSelected(tester, 'Tio Carlos'), isTrue);
+      expect(isChipSelected(tester, 'Ana Paula'), isFalse);
+    });
+
+    testWidgets('a tap chooses the person', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Tio Carlos'));
+      await tester.pumpAndSettle();
+
+      expect(isChipSelected(tester, 'Tio Carlos'), isTrue);
+      final chip = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('Tio Carlos'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(chip.color, palette.acentoFundo);
+    });
+
+    testWidgets('"Nova pessoa" adds someone and chooses them', (tester) async {
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) async => Right(bia));
+      // With the test font's wide glyphs, the dialog's "Cancelar" and
+      // "Adicionar" overflow its 312 px; they fit with real fonts.
+      await pumpStep(
+        tester,
+        mediaQuery: const MediaQueryData(textScaler: TextScaler.linear(0.75)),
+      );
+      when(() => loadDebtors())
+          .thenAnswer((_) async => Right([ana, carlos, bia]));
+
+      await tester.ensureVisible(newPersonChip());
+      await tester.pumpAndSettle();
+      await tester.tap(newPersonChip());
+      await tester.pumpAndSettle();
+      expect(find.byType(SetDebtorDialog), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(SetDebtorDialog),
+          matching: find.byType(TextFormField),
+        ),
+        'Bia',
+      );
+      await tester.pump(); // "Adicionar" turns on with the text
+      await tester.tap(find.text('Adicionar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SetDebtorDialog), findsNothing);
+      expect(isChipSelected(tester, 'Bia'), isTrue);
+    });
+
+    testWidgets('a saved record keeps its person: no other chip, no "Nova '
+        'pessoa"', (tester) async {
+      await pumpStep(
+        tester,
+        setup: RecordValueStepSetup(
+          mode: RecordValueStepMode.edit,
+          debtor: ana,
+        ),
+      );
+
+      expect(isChipSelected(tester, 'Ana Paula'), isTrue);
+      expect(find.text('Tio Carlos', skipOffstage: false), findsNothing);
+      expect(newPersonChip(), findsNothing);
+    });
+  });
+
+  group('"Continuar"', () {
+    testWidgets('shows no error before the first tap', (tester) async {
+      await pumpStep(tester);
+
+      expect(find.text('Escolha uma pessoa.'), findsNothing);
+      expect(find.text('Valor deve ser maior que zero.'), findsNothing);
+    });
+
+    testWidgets('with nothing filled in, shows both errors in red and stays', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Valor deve ser maior que zero.'), findsOneWidget);
+      expect(find.text('Escolha uma pessoa.'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Quem te deve?')).style!.color,
+        palette.perigo,
+      );
+      expect(continued, isEmpty);
+    });
+
+    testWidgets('without a person, fails with the person error only', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+      await tester.enterText(amountText(), '3200');
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Escolha uma pessoa.'), findsOneWidget);
+      expect(find.text('Valor deve ser maior que zero.'), findsNothing);
+      expect(continued, isEmpty);
+    });
+
+    testWidgets('with every field filled in, hands them on', (tester) async {
+      await pumpStep(tester, setup: RecordValueStepSetup(debtor: ana));
+
+      await tester.tap(find.text('Eu devo'));
+      await tester.enterText(amountText(), '3200');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(continued, [
+        RecordValueStepResult(
+          kind: RecordKind.iOweThem,
+          debtor: ana,
+          amount: const Money(cents: 3200),
+        ),
+      ]);
+    });
+
+    testWidgets("the keyboard's ✓ does the same", (tester) async {
+      await pumpStep(tester, setup: RecordValueStepSetup(debtor: ana));
+
+      await tester.enterText(amountText(), '3200');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(continued, hasLength(1));
+      expect(continued.single.amount, const Money(cents: 3200));
+    });
+  });
+
+  group('the amount field', () {
+    testWidgets('takes the focus, typing from the cents', (tester) async {
+      await pumpStep(tester);
+
+      final field = tester.widget<TextField>(amountText());
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.text, '0,00');
+
+      await tester.enterText(amountText(), '123456');
+      expect(
+        tester.widget<TextField>(amountText()).controller!.text,
+        '1.234,56',
+      );
+    });
+
+    testWidgets('starts with the amount under review', (tester) async {
+      await pumpStep(
+        tester,
+        setup: RecordValueStepSetup(
+          mode: RecordValueStepMode.review,
+          debtor: ana,
+          amount: const Money(cents: 9500),
+        ),
+      );
+
+      expect(tester.widget<TextField>(amountText()).controller!.text, '95,00');
+    });
+  });
+
+  group('the "Continuar" button', () {
+    Rect continueButton(WidgetTester tester) => tester.getRect(
+      find.ancestor(
+        of: find.text('Continuar'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+
+    testWidgets('is 52 px tall and sits above the iPhone home indicator', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        mediaQuery: const MediaQueryData(
+          padding: EdgeInsets.only(bottom: 34),
+          viewPadding: EdgeInsets.only(bottom: 34),
+        ),
+      );
+
+      expect(continueButton(tester).height, 52);
+      expect(continueButton(tester).bottom, 844 - 34 - 16);
+    });
+
+    // The amount field takes focus on open, so this is how the step first
+    // shows up on a phone.
+    testWidgets('sits right above the keyboard, with no home-indicator gap', (
+      tester,
+    ) async {
+      await pumpStep(
+        tester,
+        mediaQuery: const MediaQueryData(
+          viewInsets: EdgeInsets.only(bottom: 300),
+          viewPadding: EdgeInsets.only(bottom: 34),
+        ),
+      );
+
+      expect(continueButton(tester).bottom, 844 - 300 - 16);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

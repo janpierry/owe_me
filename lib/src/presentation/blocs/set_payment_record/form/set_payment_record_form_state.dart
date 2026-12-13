@@ -21,10 +21,14 @@ class SetPaymentRecordFormState extends Equatable {
     date: date,
   );
 
+  /// [initialAmount] is the amount typed in the record flow's first step, for
+  /// a new payment; under review, the draft's amount wins.
   factory SetPaymentRecordFormState.initial({
     required PaymentRecordDraft? paymentRecordDraftToReview,
+    Money? initialAmount,
   }) {
-    final amount = paymentRecordDraftToReview?.amount ?? Money.zero;
+    final amount =
+        paymentRecordDraftToReview?.amount ?? initialAmount ?? Money.zero;
     final failure = RecordAmountRules.validate(amount);
     final amountFieldState = ValidatableAmountState(
       value: amount,

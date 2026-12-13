@@ -4,9 +4,8 @@ import 'package:owe_me/src/core/presentation/utils/owe_me_date_utils.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_amount_step_container.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_debtor_selection_container.dart';
 import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_description_step_container.dart';
+import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/core/presentation/extensions/owe_type_ui_extensions.dart';
 import 'package:owe_me/src/presentation/pages/set_owe_record/set_owe_record_date_step_page.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_colors.dart';
@@ -26,29 +25,15 @@ class SetOweRecordInfoReviewCard extends StatelessWidget {
     required this.fromDebtorPage,
   });
 
-  void _navigateToEditDebtor(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetOweRecordDebtorSelectionContainer(
-          oweRecordDraftToReview: oweRecordDraft,
-          oweRecordType: oweRecordDraft.oweType,
-          fromDebtorPage: fromDebtorPage,
-        ),
-      ),
-    );
-  }
-
-  void _navigateToEditAmount(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => SetOweRecordAmountStepContainer(
-          oweRecordDraftToReview: oweRecordDraft,
-          recordDebtor: recordDebtor,
-          oweRecordType: oweRecordDraft.oweType,
-          oweRecordToEdit: oweRecordToEdit,
-          fromDebtorPage: fromDebtorPage,
-        ),
-      ),
+  // The person and the amount both live in the flow's first step, so both
+  // pencils open it, filled in from this review.
+  void _navigateToEditValue(BuildContext context) {
+    RecordFlow.changeOweRecordValue(
+      context,
+      draft: oweRecordDraft,
+      debtor: recordDebtor,
+      recordToEdit: oweRecordToEdit,
+      fromDebtorPage: fromDebtorPage,
     );
   }
 
@@ -123,7 +108,7 @@ class SetOweRecordInfoReviewCard extends StatelessWidget {
                 ),
                 if (oweRecordToEdit == null)
                   IconButton(
-                    onPressed: () => _navigateToEditDebtor(context),
+                    onPressed: () => _navigateToEditValue(context),
                     icon: const Icon(Icons.edit),
                   ),
               ],
@@ -153,7 +138,7 @@ class SetOweRecordInfoReviewCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => _navigateToEditAmount(context),
+                  onPressed: () => _navigateToEditValue(context),
                   icon: const Icon(Icons.edit),
                 ),
               ],

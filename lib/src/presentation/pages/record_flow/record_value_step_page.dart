@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
+import 'package:owe_me/src/presentation/models/enums/form_status.dart';
+import 'package:owe_me/src/presentation/models/enums/record_step.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_value_step_body.dart';
+
+/// Where "Continuar" leads once every field of the first step is valid.
+typedef RecordValueStepContinued = void Function(
+  BuildContext context,
+  RecordValueStepResult result,
+);
+
+/// The record flow's first step, "Valor": type, amount and person
+/// (`docs/design/proposta.md` §5, "Passo 1").
+///
+/// "Continuar" is always enabled. With a field missing it shows the errors,
+/// moves the focus to the first one, and stays.
+class RecordValueStepPage extends StatefulWidget {
+  final RecordValueStepContinued onContinue;
+
+  const RecordValueStepPage({super.key, required this.onContinue});
+
+  @override
+  State<RecordValueStepPage> createState() => _RecordValueStepPageState();
+}
+
+class _RecordValueStepPageState extends State<RecordValueStepPage> {
+  final _amountFocusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _amountFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _listen(BuildContext context, RecordValueStepState state) {
+    if (state.status == FormStatus.success) {
+      widget.onContinue(context, state.result);
+    } else if (state.status == FormStatus.error) {
+      _focusFirstError(state);
+    }
+    if (state.addDebtorStatus == FormStatus.error) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Não foi possível adicionar a pessoa.')),
+        );
+    }
+  }
+
+  void _focusFirstError(RecordValueStepState state) {
+    if (!state.amount.isValid) {
+      _amountFocusNode.requestFocus();
+    } else {
+      // Only the person is missing: close the keyboard so the chips and
+      // their error are in view.
+      _amountFocusNode.unfocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<RecordValueStepBloc, RecordValueStepState>(
+      listenWhen: (previous, current) =>
+          previous.status != current.status ||
+          previous.addDebtorStatus != current.addDebtorStatus,
+      listener: _listen,
+      builder: (context, state) {
+        final isEditing = state.mode == RecordValueStepMode.edit;
+        return Scaffold(
+          appBar: RecordFlowAppBar(
+            title: isEditing ? 'Editar anotação' : 'Nova anotação',
+            stepper: isEditing
+                ? null
+                : RecordStepper(
+                    steps: RecordStep.stepsFor(state.kind),
+                    current: RecordStep.value,
+                  ),
+          ),
+          body: Column(
+            children: [
+              Expanded(
+                child: RecordValueStepBody(
+                  state: state,
+                  amountFocusNode: _amountFocusNode,
+                ),
+              ),
+              RecordFlowFooter(
+                label: 'Continuar',
+                onPressed: () => context.read<RecordValueStepBloc>().add(
+                  const RecordValueStepContinueRequested(),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

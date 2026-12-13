@@ -7,7 +7,6 @@ import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/debtor_selection/debtor_selection_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 
 void initDebtorInjections() {
@@ -17,9 +16,6 @@ void initDebtorInjections() {
   inj
     ..registerFactory<HomeDebtorsBloc>(
       () => HomeDebtorsBloc(loadDebtors: inj(), addDebtor: inj()),
-    )
-    ..registerFactory<DebtorSelectionBloc>(
-      () => DebtorSelectionBloc(loadDebtors: inj()),
     )
     ..registerFactory<DebtorBloc>(
       () => DebtorBloc(
