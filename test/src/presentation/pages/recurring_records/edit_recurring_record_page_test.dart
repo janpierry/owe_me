@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,6 +24,7 @@ import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/end_recurrence_dialog.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_end_selector.dart';
 
 class MockEditRecurringOweRecord extends Mock
     implements EditRecurringOweRecord {}
@@ -105,11 +107,17 @@ void main() {
   /// What the page closed with, once it did.
   late RecurrenceEditResult? outcome;
 
-  Future<void> openPage(WidgetTester tester) async {
+  /// Opens the page on a screen of [physicalSize] pixels, [pixelRatio] pixels
+  /// to the logical pixel.
+  Future<void> openPage(
+    WidgetTester tester, {
+    Size physicalSize = const Size(390, 844),
+    double pixelRatio = 1,
+  }) async {
     outcome = null;
     tester.view
-      ..physicalSize = const Size(390, 844)
-      ..devicePixelRatio = 1;
+      ..physicalSize = physicalSize
+      ..devicePixelRatio = pixelRatio;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
@@ -155,24 +163,73 @@ void main() {
     expect(find.text('Ana Paula · Me deve'), findsOneWidget);
   });
 
-  testWidgets('the fields start as the recurrence is, with "Antes" under the '
-      'amount and "Sem fim" on', (tester) async {
+  testWidgets('the fields start as the recurrence is, with "Sem fim" on and '
+      'no "Antes"', (tester) async {
     await openPage(tester);
 
     expect(find.text('Valor'), findsOneWidget);
-    expect(find.text('Antes: ${currency(1500)}'), findsOneWidget);
+    expect(find.textContaining('Antes'), findsNothing);
     expect(find.text('Descrição'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Streaming'), findsOneWidget);
     expect(find.text('Dia do mês'), findsOneWidget);
     expect(find.text('Todo dia '), findsOneWidget);
     expect(find.widgetWithText(TextField, '10'), findsOneWidget);
     expect(find.text('Até quando'), findsOneWidget);
-    final selector = tester.widget<SegmentedButton<bool>>(
-      find.byType(SegmentedButton<bool>),
+    final selector = tester.widget<RecurrenceEndSelector>(
+      find.byType(RecurrenceEndSelector),
     );
-    expect(selector.selected, {false});
+    expect(selector.hasEnd, isFalse);
     // No months with "Sem fim".
     expect(find.byTooltip('Menos um mês'), findsNothing);
+  });
+
+  testWidgets('"Antes" shows the saved amount only while the amount differs '
+      '(EditarRepeticao)', (tester) async {
+    await openPage(tester);
+
+    await tester.enterText(amountText(), '1800');
+    await tester.pump();
+    expect(find.text('Antes: ${currency(1500)}'), findsOneWidget);
+
+    await tester.enterText(amountText(), '1500');
+    await tester.pump();
+    expect(find.textContaining('Antes'), findsNothing);
+  });
+
+  testWidgets("each field's key reads what it does: next, next, then done "
+      '(#43)', (tester) async {
+    await openPage(tester);
+    final description = find.widgetWithText(TextField, 'Streaming');
+    final day = find.widgetWithText(TextField, '10');
+    TextField field(Finder finder) => tester.widget<TextField>(finder);
+
+    expect(field(amountText()).textInputAction, TextInputAction.next);
+    expect(field(description).textInputAction, TextInputAction.next);
+    expect(field(day).textInputAction, TextInputAction.done);
+
+    await tester.tap(amountText());
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(field(description).focusNode!.hasFocus, isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(field(day).focusNode!.hasFocus, isTrue);
+
+    // The day is the last field: its ✓ closes the keyboard, and saves
+    // nothing, since "Até quando" is still below it.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(field(day).focusNode!.hasFocus, isFalse);
+    verifyNever(
+      () => editRecurrence(
+        recurrence: any(named: 'recurrence'),
+        amount: any(named: 'amount'),
+        description: any(named: 'description'),
+        dayOfMonth: any(named: 'dayOfMonth'),
+        occurrences: any(named: 'occurrences'),
+      ),
+    );
   });
 
   testWidgets('the note says the changes start at the next one and the 3 '
@@ -309,6 +366,65 @@ void main() {
       expect(find.byType(EditRecurringRecordPage), findsNothing);
       expect(outcome, isA<RecurrenceEnded>());
       expect(outcome!.recurrence.hasEnded, isTrue);
+    });
+  });
+
+  group('"Até quando" on a 1080 px phone, in Inter', () {
+    // 1080 × 2400 at 420 dpi: 411 logical pixels wide.
+    const phone = Size(1080, 2400);
+    const pixelRatio = 2.625;
+
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    /// Whether [label] is drawn at the size it was laid out at: the pill
+    /// didn't have to shrink it to keep it on one line.
+    void expectFullSize(WidgetTester tester, String label) {
+      final laidOut = tester.getSize(find.text(label));
+      final drawn = tester.getRect(find.text(label)).size;
+      expect(drawn.width, moreOrLessEquals(laidOut.width, epsilon: 0.01));
+      expect(laidOut.height, lessThan(30), reason: '$label is on one line');
+    }
+
+    double topOf(WidgetTester tester, String text) =>
+        tester.getTopLeft(find.text(text)).dy;
+
+    testWidgets('at 1.0×, sits beside the day with both labels on one line, '
+        'whichever is on', (tester) async {
+      await openPage(tester, physicalSize: phone, pixelRatio: pixelRatio);
+
+      expect(topOf(tester, 'Até quando'), topOf(tester, 'Dia do mês'));
+      expectFullSize(tester, 'Sem fim');
+      expectFullSize(tester, 'Por meses');
+
+      // With its ✓, "Por meses" is the widest a segment gets.
+      await tester.tap(find.text('Por meses'));
+      await tester.pumpAndSettle();
+      expect(topOf(tester, 'Até quando'), topOf(tester, 'Dia do mês'));
+      expectFullSize(tester, 'Sem fim');
+      expectFullSize(tester, 'Por meses');
+    });
+
+    testWidgets('at 1.3×, goes under the day, its labels on one line at full '
+        'size', (tester) async {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await openPage(tester, physicalSize: phone, pixelRatio: pixelRatio);
+      await tester.tap(find.text('Por meses'));
+      await tester.pumpAndSettle();
+
+      expect(
+        topOf(tester, 'Até quando'),
+        greaterThan(tester.getBottomLeft(find.text('Todo dia ')).dy),
+      );
+      expectFullSize(tester, 'Sem fim');
+      expectFullSize(tester, 'Por meses');
+      expect(tester.takeException(), isNull);
     });
   });
 }

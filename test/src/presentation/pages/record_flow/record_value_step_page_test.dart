@@ -1,4 +1,5 @@
 import 'package:dartz/dartz.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -384,6 +385,88 @@ void main() {
       expect(isChipSelected(tester, 'Ana Paula'), isTrue);
     });
 
+    group('then the focus', () {
+      bool amountHasFocus(WidgetTester tester) =>
+          tester.widget<TextField>(amountText()).focusNode!.hasFocus;
+
+      // A tap that isn't a finger's, such as a mouse's or `adb shell input
+      // tap`'s, takes the focus away from a text field on Android.
+      const nonTouch = PointerDeviceKind.unknown;
+
+      testWidgets('goes back to an empty amount, so typing fills it in', (
+        tester,
+      ) async {
+        await pumpStep(tester);
+
+        await tester.tap(find.text('Tio Carlos'), kind: nonTouch);
+        await tester.pumpAndSettle();
+
+        expect(amountHasFocus(tester), isTrue);
+        tester.testTextInput.enterText('3200');
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(amountText()).controller!.text,
+          '32,00',
+        );
+      });
+
+      testWidgets('stays on an empty amount after a finger tap', (
+        tester,
+      ) async {
+        await pumpStep(tester);
+
+        await tester.tap(find.text('Tio Carlos'));
+        await tester.pumpAndSettle();
+
+        expect(amountHasFocus(tester), isTrue);
+      });
+
+      testWidgets('is left alone once an amount is typed: no keyboard comes '
+          'back', (tester) async {
+        await pumpStep(tester);
+        await tester.enterText(amountText(), '3200');
+
+        await tester.tap(find.text('Tio Carlos'), kind: nonTouch);
+        await tester.pumpAndSettle();
+
+        expect(amountHasFocus(tester), isFalse);
+      });
+
+      testWidgets('goes back to an empty amount after "Nova pessoa"', (
+        tester,
+      ) async {
+        when(() => addDebtor(debtor: any(named: 'debtor')))
+            .thenAnswer((_) async => Right(bia));
+        await pumpStep(tester);
+        when(() => loadDebtors())
+            .thenAnswer((_) async => Right([ana, carlos, bia]));
+
+        await tester.ensureVisible(newPersonChip());
+        await tester.pumpAndSettle();
+        await tester.tap(newPersonChip());
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(NewPersonSheet),
+            matching: find.byType(TextField),
+          ),
+          'Bia',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+
+        expect(amountHasFocus(tester), isTrue);
+      });
+
+      testWidgets('stays put when the step starts with the person chosen', (
+        tester,
+      ) async {
+        await pumpStep(tester, setup: RecordValueStepSetup(debtor: carlos));
+
+        expect(amountHasFocus(tester), isTrue);
+      });
+    });
+
     testWidgets('a saved record keeps its person: no other chip, no "Nova '
         'pessoa"', (tester) async {
       await pumpStep(
@@ -458,6 +541,11 @@ void main() {
 
     testWidgets("the keyboard's ✓ does the same", (tester) async {
       await pumpStep(tester, setup: RecordValueStepSetup(debtor: ana));
+      // The amount is the last field, so its key reads done (#43).
+      expect(
+        tester.widget<TextField>(amountText()).textInputAction,
+        TextInputAction.done,
+      );
 
       await tester.enterText(amountText(), '3200');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -570,11 +658,32 @@ void main() {
       },
     );
 
-    testWidgets("the amount's ✓ moves on to the name", (tester) async {
+    testWidgets("the amount's key reads next and moves on to the name (#43)", (
+      tester,
+    ) async {
       await pumpStep(tester);
+      expect(
+        tester.widget<TextField>(amountText()).textInputAction,
+        TextInputAction.next,
+      );
+      expect(
+        tester.widget<TextField>(nameField()).textInputAction,
+        TextInputAction.done,
+      );
+      // What the keyboard was opened with: the amount takes the focus once
+      // the step knows nobody is there, since a keyboard already open keeps
+      // the key it was opened with.
+      expect(
+        tester.widget<TextField>(amountText()).focusNode!.hasFocus,
+        isTrue,
+      );
+      expect(
+        tester.testTextInput.setClientArgs!['inputAction'],
+        'TextInputAction.next',
+      );
 
       await tester.enterText(amountText(), '15000');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
 
       expect(tester.widget<TextField>(nameField()).focusNode!.hasFocus, isTrue);

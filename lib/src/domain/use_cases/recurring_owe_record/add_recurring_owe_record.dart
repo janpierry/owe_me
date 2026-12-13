@@ -15,10 +15,12 @@ class AddRecurringOweRecord {
   /// repeats every month on that record's day, for [occurrences] months or
   /// with no end (`null`).
   ///
-  /// Like adding a single record, [firstRecord] is saved right away. When it's
-  /// dated in an earlier month, every month since is created too. All of it in
-  /// one transaction. Returns [recordDebtor] with those records added to the
-  /// balance.
+  /// Like adding a single record, [firstRecord] is saved right away. Dated
+  /// today, it keeps its time, as a single record does, so it sorts with the
+  /// records saved earlier today; the months after it start at midnight.
+  /// When it's dated in an earlier month, every month since is created too.
+  /// All of it in one transaction. Returns [recordDebtor] with those records
+  /// added to the balance.
   Future<Either<Failure, Debtor>> call({
     required OweRecord firstRecord,
     required Debtor recordDebtor,
@@ -48,8 +50,46 @@ class AddRecurringOweRecord {
           .generateDue(today)
           .fold(
             (failure) async => Left(failure),
-            (generation) => _save(generation, recordDebtor),
+            (generation) =>
+                _keepingTimeOfToday(generation, firstRecord, today).fold(
+                  (failure) async => Left(failure),
+                  (generation) => _save(generation, recordDebtor),
+                ),
           ),
+    );
+  }
+
+  /// [generation] with its first record at [firstRecord]'s time when that is
+  /// today. The recurrence creates every record at the start of its day.
+  Either<Failure, RecurrenceGeneration> _keepingTimeOfToday(
+    RecurrenceGeneration generation,
+    OweRecord firstRecord,
+    DateTime today,
+  ) {
+    final date = firstRecord.date;
+    final isToday =
+        date.year == today.year &&
+        date.month == today.month &&
+        date.day == today.day;
+    if (!isToday) {
+      return Right(generation);
+    }
+    final startPeriod = generation.recurrence.rule.startPeriod;
+    final records = <OweRecord>[];
+    for (final record in generation.records) {
+      if (record.recurrencePeriod != startPeriod) {
+        records.add(record);
+        continue;
+      }
+      switch (record.copyWith(date: firstRecord.date)) {
+        case Left(:final value):
+          return Left(value);
+        case Right(:final value):
+          records.add(value);
+      }
+    }
+    return Right(
+      RecurrenceGeneration(recurrence: generation.recurrence, records: records),
     );
   }
 

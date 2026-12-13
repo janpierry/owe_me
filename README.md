@@ -30,21 +30,35 @@ It’s still in development, but it already covers the basic functionality I had
 
 ## ✨ Key Features
 
-- **Manage Debtors**  
-  Keep a list of people who owe you or whom you owe.
+- **Manage People**  
+  Keep a list of people who owe you or whom you owe, added and edited in quick sheets.
 
-- **Log Records**  
-  Add debts (they owe you), credits (you owe them), and payments (of their debt).
+- **Log Records in Three Steps**  
+  "Me deve", "Eu devo" and "Me pagou": amount and person, a description picked from
+  your favorites, then a review that shows the balance before and after.
+
+- **Undo**  
+  Saving, editing or deleting a record can be undone from the snackbar.
+
+- **Monthly Recurring Records**  
+  Repeat a debt every month, with or without an end, such as a subscription or an
+  installment purchase.
 
 - **View Balances**  
-  See the current balance for each person and a global total.
+  See the current balance for each person and the totals on the home screen.
 
-- **Transaction History**  
-  View a list of all records for each debtor for better tracking and accountability.
+- **History by Month**  
+  Each person's records grouped by month, with a copyable balance.
+
+- **Light and Dark Mode**  
+  Follows the system's setting. The app is in Brazilian Portuguese.
 
 ---
 
 ## 🖼️ Screenshots
+
+> These show the MVP (1.0.0). Version 2.0.0 redesigned every screen; the proposal and
+> its artboards are in [`docs/design/`](docs/design/).
 
 <details open>
   <summary><strong>Home Page & Debtor Page</strong></summary>
@@ -110,8 +124,8 @@ lib/
 │   │   ├── app.dart         # Main application widget
 │   │   └── bootstrap.dart   # Application bootstrapping logic
 │   ├── core/                # Core utilities
-│   │   ├── presentation/    # Design system, ui formatters, etc.
-│   │   └── shared/          # Utilities shared across layers
+│   │   ├── error/           # Failures and exceptions
+│   │   └── presentation/    # Design system, ui formatters, etc.
 │   ├── data/                # Data layer
 │   │   ├── adapters/        # Entity <-> Model conversion
 │   │   ├── data_sources/    # Data sources (e.g., APIs, databases)
@@ -121,12 +135,14 @@ lib/
 │   │   ├── entities/        # Core business entities
 │   │   ├── enums/           # Enums for the domain
 │   │   ├── repositories/    # Repository interfaces
-│   │   └── use_cases/       # Business logic use cases
+│   │   ├── use_cases/       # Business logic use cases
+│   │   ├── validation/      # Validation rules and their failures
+│   │   └── value_objects/   # Money, amounts, recurrence rules
 │   └── presentation/        # Presentation layer (UI)
 │       ├── blocs/           # BLoC (Business Logic Component) classes
-│       └── containers/      # Page containers
-│       ├── drafts/          # Draft or temporary UI components
-│       ├── mappers/         # Draft <-> Entity conversion
+│       ├── containers/      # Page containers
+│       ├── models/          # Drafts and other UI models
+│       ├── navigation/      # The record flow's routes
 │       ├── pages/           # Application pages/screens
 │       └── widgets/         # UI widgets
 └── main.dart                # Application's entry point
@@ -149,8 +165,8 @@ This layout helps organize the code and keep responsibilities separate.
 ### Installation
 
 ```bash
-git clone https://github.com/janpierry/oweme.git
-cd oweme
+git clone https://github.com/janpierry/owe_me.git
+cd owe_me
 flutter pub get
 ```
 
@@ -159,6 +175,11 @@ flutter pub get
 ```bash
 flutter run
 ```
+
+### Upgrading from 1.0.0
+
+Version 2.0.0 changed the database and has no migrations, so it needs a fresh
+install: uninstall the MVP (1.0.0) first. Its records are not carried over.
 
 ---
 
@@ -176,15 +197,19 @@ It was a great learning experience and gave me more confidence working with loca
 
 ## 🛠️ Current Status & Roadmap
 
-### ✅ What Works:
-- Adding and managing debtors
-- Adding, editing, and deleting debts, credits, and payments
-- Viewing balances and record history
+### ✅ What Works (2.0.0):
+- The redesign: a new visual system, light and dark, in Brazilian Portuguese
+- Adding, editing and deleting people, with duplicate nicknames blocked
+- Adding, editing and deleting debts, credits and payments in a three-step flow,
+  with favorite descriptions and undo
+- Monthly recurring records
+- Balances, totals and each person's history by month
 
 ---
 
-### 🔧 Next Steps to MVP:
+### 🔧 Next Steps:
 - [ ] Add error handling
+- [ ] Add database migrations, so later versions keep the data
 
 ---
 
@@ -193,9 +218,7 @@ It was a great learning experience and gave me more confidence working with loca
 - [ ] Add user authentication
 - [ ] Add integration with Firebase Crashlytics
 - [ ] Implement filters for the record list
-- [ ] Polish the UI for better usability
 - [ ] Add remote storage
-- [ ] Improve test coverage
 
 ---
 

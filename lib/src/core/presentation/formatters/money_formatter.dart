@@ -8,11 +8,4 @@ class MoneyFormatter {
     final formatter = NumberFormat.simpleCurrency(locale: 'pt_BR');
     return formatter.format(money.inReal);
   }
-
-  static String toStringCurrencyNullable(Money? money) {
-    if (money == null) {
-      return toStringCurrency(Money.zero);
-    }
-    return toStringCurrency(money);
-  }
 }

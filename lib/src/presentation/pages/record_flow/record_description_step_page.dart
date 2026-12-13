@@ -9,6 +9,7 @@ import 'package:owe_me/src/presentation/widgets/record_flow/description_step/rec
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 
 /// Where "Continuar" leads, with the draft now holding the description (or
 /// none).
@@ -99,6 +100,10 @@ class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
         SnackBar(
           content: Text(message),
           margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+          // SnackBar's default without "Desfazer"; longer with it.
+          duration: onUndo == null
+              ? const Duration(milliseconds: 4000)
+              : UndoSnackBar.duration,
           // A snackbar with an action would otherwise stay until tapped.
           persist: false,
           action: onUndo == null

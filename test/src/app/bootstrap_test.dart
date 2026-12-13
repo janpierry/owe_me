@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:owe_me/src/app/bootstrap.dart';
-import 'package:owe_me/src/core/presentation/date_formats.dart';
 
 void main() {
   group('initializeIntlLocale', () {
@@ -13,9 +12,9 @@ void main() {
       expect(Intl.defaultLocale, 'pt_BR');
     });
 
-    test('makes DateFormats write month names in pt-BR', () {
+    test('makes a DateFormat with no locale write month names in pt-BR', () {
       expect(
-        DateFormats.ddMMMyyyy.format(DateTime(2025, 6, 12)),
+        DateFormat('dd MMM yyyy').format(DateTime(2025, 6, 12)),
         '12 jun. 2025',
       );
     });

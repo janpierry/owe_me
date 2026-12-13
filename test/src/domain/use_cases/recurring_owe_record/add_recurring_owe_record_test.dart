@@ -122,6 +122,39 @@ void main() {
       },
     );
 
+    test('A first record dated today keeps its time, so it sorts with the '
+        'records saved earlier today', () async {
+      stubSave();
+
+      await usecase(
+        firstRecord: buildFirstRecord(date: today),
+        recordDebtor: debtor,
+        occurrences: 10,
+        today: today,
+      );
+
+      final first = capturedGeneration().records.single;
+      expect(first.date, today);
+      expect(first.recurrencePeriod, YearMonth(2026, 12));
+    });
+
+    test('A later month that falls today starts at midnight: only the first '
+        'record is the one being added now', () async {
+      stubSave();
+
+      await usecase(
+        firstRecord: buildFirstRecord(date: DateTime(2026, 11, 13)),
+        recordDebtor: debtor,
+        occurrences: null,
+        today: today,
+      );
+
+      expect(capturedGeneration().records.map((record) => record.date), [
+        DateTime(2026, 11, 13),
+        DateTime(2026, 12, 13),
+      ]);
+    });
+
     test('A start in an earlier month creates every month since', () async {
       stubSave();
 

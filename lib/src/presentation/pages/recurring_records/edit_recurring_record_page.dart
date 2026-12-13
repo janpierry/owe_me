@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
@@ -19,14 +18,16 @@ import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/end_recurrence_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/month_count_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_end_selector.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_info_note.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area.dart';
 
 /// "Editar repetição" (`EditarRepeticao`, `docs/design/proposta.md` §3.7 C):
-/// the amount (with "Antes: R$ X"), the description, the day of the month
-/// and "Até quando" of an active recurrence. A note says the changes start
-/// at the next record and the ones already created keep their amount.
+/// the amount (with "Antes: R$ X" once it changes), the description, the
+/// day of the month and "Até quando" of an active recurrence. A note says
+/// the changes start at the next record and the ones already created keep
+/// their amount.
 ///
 /// "Salvar" saves the new terms; "Encerrar" asks, then ends it. Either one
 /// closes the page with its [RecurrenceEditResult].
@@ -42,7 +43,11 @@ class EditRecurringRecordPage extends StatefulWidget {
 }
 
 class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
+  // The keyboard's key goes from the amount to the description, then to the
+  // day, whose ✓ closes it (#43).
   final _amountFocus = FocusNode();
+  final _descriptionFocus = FocusNode();
+  final _dayFocus = FocusNode();
   late final TextEditingController _description;
   late final TextEditingController _day;
 
@@ -57,6 +62,8 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
   @override
   void dispose() {
     _amountFocus.dispose();
+    _descriptionFocus.dispose();
+    _dayFocus.dispose();
     _description.dispose();
     _day.dispose();
     super.dispose();
@@ -104,6 +111,7 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
       listener: _listen,
       builder: (context, state) {
         final kind = RecordKind.fromOweType(state.recurrence.oweType);
+        final savedAmount = state.recurrence.amount.value;
         return Scaffold(
           appBar: RecordFlowAppBar(
             title: 'Editar repetição',
@@ -129,8 +137,11 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                         error: state.amount.showError
                             ? state.amount.failure?.uiMessage
                             : null,
-                        after:
-                            'Antes: ${MoneyFormatter.toStringCurrency(state.recurrence.amount.value)}',
+                        // Only once the amount differs from the saved one,
+                        // as drawn.
+                        after: state.amount.value == savedAmount
+                            ? null
+                            : 'Antes: ${MoneyFormatter.toStringCurrency(savedAmount)}',
                         child: RecordAmountField(
                           amount: state.amount.value,
                           focusNode: _amountFocus,
@@ -139,7 +150,8 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                           onChanged: (amount) => bloc.add(
                             EditRecurringRecordAmountChanged(amount: amount),
                           ),
-                          onSubmitted: () => _amountFocus.unfocus(),
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: _descriptionFocus.requestFocus,
                         ),
                       ),
                       _Field(
@@ -149,8 +161,10 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                             : null,
                         child: TextField(
                           controller: _description,
+                          focusNode: _descriptionFocus,
                           textCapitalization: TextCapitalization.sentences,
                           textInputAction: TextInputAction.next,
+                          onEditingComplete: _dayFocus.requestFocus,
                           decoration: const InputDecoration(
                             hintText: 'Sem descrição',
                           ),
@@ -161,36 +175,27 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                           ),
                         ),
                       ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: OweMeSpacing.s12,
-                        children: [
-                          SizedBox(
-                            width: 150,
-                            child: _Field(
-                              label: 'Dia do mês',
-                              child: _DayField(
-                                controller: _day,
-                                hasError:
-                                    state.day.showError && !state.day.isValid,
-                                onChanged: (text) => bloc.add(
-                                  EditRecurringRecordDayChanged(text: text),
-                                ),
-                              ),
+                      _DayAndEnd(
+                        day: _Field(
+                          label: 'Dia do mês',
+                          child: _DayField(
+                            controller: _day,
+                            focusNode: _dayFocus,
+                            hasError: state.day.showError && !state.day.isValid,
+                            onChanged: (text) => bloc.add(
+                              EditRecurringRecordDayChanged(text: text),
                             ),
                           ),
-                          Expanded(
-                            child: _Field(
-                              label: 'Até quando',
-                              child: _EndSelector(
-                                hasEnd: state.hasEnd,
-                                onChanged: (hasEnd) => bloc.add(
-                                  EditRecurringRecordEndChanged(hasEnd: hasEnd),
-                                ),
-                              ),
+                        ),
+                        end: _Field(
+                          label: 'Até quando',
+                          child: RecurrenceEndSelector(
+                            hasEnd: state.hasEnd,
+                            onChanged: (hasEnd) => bloc.add(
+                              EditRecurringRecordEndChanged(hasEnd: hasEnd),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       if (state.day.showError && state.day.failure != null) ...[
                         RecordFieldError(message: state.day.failure!.uiMessage),
@@ -275,11 +280,13 @@ class _Field extends StatelessWidget {
 /// "Todo dia 10": the day of the month, two digits at most.
 class _DayField extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool hasError;
   final ValueChanged<String> onChanged;
 
   const _DayField({
     required this.controller,
+    required this.focusNode,
     required this.hasError,
     required this.onChanged,
   });
@@ -291,7 +298,11 @@ class _DayField extends StatelessWidget {
       label: 'Dia do mês',
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         keyboardType: TextInputType.number,
+        // The last field: "Até quando" is still below it, so its ✓ closes
+        // the keyboard rather than saving.
+        textInputAction: TextInputAction.done,
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(2),
@@ -315,46 +326,39 @@ class _DayField extends StatelessWidget {
   }
 }
 
-/// "Sem fim" | "Por meses", in one pill; the one that is on has a light
-/// blue background and a ✓.
-class _EndSelector extends StatelessWidget {
-  final bool hasEnd;
-  final ValueChanged<bool> onChanged;
+/// "Dia do mês" and "Até quando" side by side, as drawn (`EditarRepeticao`).
+/// When "Até quando" can't keep each label on one line beside the day (a
+/// narrow phone, or larger text), it goes under it and both take the whole
+/// width.
+class _DayAndEnd extends StatelessWidget {
+  static const double _dayWidth = 150;
 
-  const _EndSelector({required this.hasEnd, required this.onChanged});
+  final Widget day;
+  final Widget end;
+
+  const _DayAndEnd({required this.day, required this.end});
 
   @override
   Widget build(BuildContext context) {
-    final neutral = context.neutralColors;
-    final accent = context.accentColors;
-    return SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(value: false, label: Text('Sem fim')),
-        ButtonSegment(value: true, label: Text('Por meses')),
-      ],
-      selected: {hasEnd},
-      selectedIcon: const Icon(Icons.check, size: 18),
-      expandedInsets: EdgeInsets.zero,
-      onSelectionChanged: (selection) => onChanged(selection.single),
-      style: ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(
-          Size.fromHeight(OweMeSizes.chip),
-        ),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: OweMeSpacing.s4),
-        ),
-        textStyle: WidgetStatePropertyAll(
-          OweMeTextStyles.rotulo.copyWith(fontWeight: FontWeight.w600),
-        ),
-        foregroundColor: WidgetStatePropertyAll(neutral.tinta),
-        iconColor: WidgetStatePropertyAll(accent.acentoTexto),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? accent.acentoFundo
-              : neutral.superficie,
-        ),
-        side: WidgetStatePropertyAll(BorderSide(color: neutral.contorno)),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final besideDay = constraints.maxWidth - _dayWidth - OweMeSpacing.s12;
+        if (besideDay >= RecurrenceEndSelector.minWidth(context)) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: OweMeSpacing.s12,
+            children: [
+              SizedBox(width: _dayWidth, child: day),
+              Expanded(child: end),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: OweMeSpacing.s20,
+          children: [day, end],
+        );
+      },
     );
   }
 }

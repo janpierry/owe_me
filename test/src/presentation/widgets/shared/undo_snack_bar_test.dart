@@ -78,13 +78,20 @@ void main() {
     expect(find.text('Desfazer'), findsOneWidget);
   });
 
-  testWidgets('closes on its own after a few seconds', (tester) async {
+  testWidgets('stays 8 seconds, to give time to reach "Desfazer", then '
+      'closes on its own', (tester) async {
     await pumpScreen(tester);
     await confirm(tester);
 
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(seconds: 8),
+    );
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.text('Desfazer'), findsOneWidget);
 
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
   });
 

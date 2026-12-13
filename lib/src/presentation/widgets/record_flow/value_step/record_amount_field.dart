@@ -17,9 +17,13 @@ class RecordAmountField extends StatefulWidget {
   final Money amount;
   final ValueChanged<Money> onChanged;
 
-  /// The keyboard's ✓. The field keeps the focus: the step decides what
-  /// happens next.
+  /// The keyboard's action key. The field keeps the focus: the step decides
+  /// what happens next.
   final VoidCallback onSubmitted;
+
+  /// What the action key reads: done (✓) when it submits, next (→) when
+  /// another field comes after (#43).
+  final TextInputAction textInputAction;
 
   final bool hasError;
   final FocusNode focusNode;
@@ -31,6 +35,7 @@ class RecordAmountField extends StatefulWidget {
     required this.onChanged,
     required this.onSubmitted,
     required this.focusNode,
+    this.textInputAction = TextInputAction.done,
     this.hasError = false,
     this.autofocus = false,
   });
@@ -110,7 +115,7 @@ class _RecordAmountFieldState extends State<RecordAmountField> {
                 focusNode: widget.focusNode,
                 autofocus: widget.autofocus,
                 keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
+                textInputAction: widget.textInputAction,
                 inputFormatters: [_formatter],
                 onChanged: (text) =>
                     widget.onChanged(MoneyUtils.fromStringCurrency(text)),

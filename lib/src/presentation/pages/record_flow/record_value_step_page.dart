@@ -51,6 +51,18 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
     }
   }
 
+  /// Whether the user chose a person (a chip, or one "Nova pessoa" added)
+  /// while the amount is still empty: it is what is left to type. Not the
+  /// person the step starts with, nor the first record's new person.
+  static bool _personChosenBeforeAmount(
+    RecordValueStepState previous,
+    RecordValueStepState current,
+  ) =>
+      previous.debtorsStatus == FormStatus.success &&
+      !current.isFirstRecord &&
+      previous.selectedDebtor?.id != current.selectedDebtor?.id &&
+      !current.amount.isValid;
+
   void _focusFirstError(RecordValueStepState state) {
     if (!state.amount.isValid) {
       _amountFocusNode.requestFocus();
@@ -63,46 +75,75 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
     }
   }
 
+  /// Whether the people just loaded, or failed to. The amount waits for that
+  /// to take the focus: a keyboard keeps the key it was opened with, and in
+  /// the first record that key moves on to the name.
+  static bool _peopleLoaded(
+    RecordValueStepState previous,
+    RecordValueStepState current,
+  ) =>
+      previous.debtorsStatus == FormStatus.loading &&
+      current.debtorsStatus != FormStatus.loading;
+
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<RecordValueStepBloc, RecordValueStepState>(
-      listenWhen: (previous, current) => previous.status != current.status,
-      listener: _listen,
-      builder: (context, state) {
-        final isEditing = state.mode == RecordValueStepMode.edit;
-        return Scaffold(
-          appBar: RecordFlowAppBar(
-            title: isEditing
-                ? 'Editar anotação'
-                : state.isFirstRecord
-                ? 'Primeira anotação'
-                : 'Nova anotação',
-            stepper: isEditing
-                ? null
-                : RecordStepper(
-                    steps: RecordStep.stepsFor(state.kind),
-                    current: RecordStep.value,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<RecordValueStepBloc, RecordValueStepState>(
+          listenWhen: _peopleLoaded,
+          // After the frame that builds the field with its key.
+          listener: (context, state) =>
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _amountFocusNode.requestFocus();
+              }),
+        ),
+        // The focus goes back to the amount, so typing fills it in: a tap
+        // other than a finger's (a mouse's, a stylus's) took it away. With an
+        // amount typed, the focus and the keyboard stay as they are.
+        BlocListener<RecordValueStepBloc, RecordValueStepState>(
+          listenWhen: _personChosenBeforeAmount,
+          listener: (context, state) => _amountFocusNode.requestFocus(),
+        ),
+      ],
+      child: BlocConsumer<RecordValueStepBloc, RecordValueStepState>(
+        listenWhen: (previous, current) => previous.status != current.status,
+        listener: _listen,
+        builder: (context, state) {
+          final isEditing = state.mode == RecordValueStepMode.edit;
+          return Scaffold(
+            appBar: RecordFlowAppBar(
+              title: isEditing
+                  ? 'Editar anotação'
+                  : state.isFirstRecord
+                  ? 'Primeira anotação'
+                  : 'Nova anotação',
+              stepper: isEditing
+                  ? null
+                  : RecordStepper(
+                      steps: RecordStep.stepsFor(state.kind),
+                      current: RecordStep.value,
+                    ),
+            ),
+            body: Column(
+              children: [
+                Expanded(
+                  child: RecordValueStepBody(
+                    state: state,
+                    amountFocusNode: _amountFocusNode,
+                    newPersonFocusNode: _newPersonFocusNode,
                   ),
-          ),
-          body: Column(
-            children: [
-              Expanded(
-                child: RecordValueStepBody(
-                  state: state,
-                  amountFocusNode: _amountFocusNode,
-                  newPersonFocusNode: _newPersonFocusNode,
                 ),
-              ),
-              RecordFlowFooter(
-                label: 'Continuar',
-                onPressed: () => context.read<RecordValueStepBloc>().add(
-                  const RecordValueStepContinueRequested(),
+                RecordFlowFooter(
+                  label: 'Continuar',
+                  onPressed: () => context.read<RecordValueStepBloc>().add(
+                    const RecordValueStepContinueRequested(),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
