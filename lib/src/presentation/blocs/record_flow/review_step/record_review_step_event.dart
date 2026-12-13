@@ -90,7 +90,30 @@ final class RecordReviewStepUndoRequested extends RecordReviewStepEvent {
   List<Object?> get props => [change];
 }
 
+/// "Pronto" in the "Repetir" sheet, with the choice made there
+/// (`AnotarRepeticao`).
+final class RecordReviewStepRepetitionChosen extends RecordReviewStepEvent {
+  final RecordRepetition repetition;
+
+  const RecordReviewStepRepetitionChosen({required this.repetition});
+
+  @override
+  List<Object?> get props => [repetition];
+}
+
 /// "Anotar", or "Salvar" when editing.
 final class RecordReviewStepSaveRequested extends RecordReviewStepEvent {
   const RecordReviewStepSaveRequested();
+}
+
+/// The recurrence the edited record came from was saved or ended from the
+/// review's note: the note reads it as it is now.
+final class RecordReviewStepSourceRecurrenceEdited
+    extends RecordReviewStepEvent {
+  final RecurringOweRecord recurrence;
+
+  const RecordReviewStepSourceRecurrenceEdited({required this.recurrence});
+
+  @override
+  List<Object?> get props => [recurrence];
 }

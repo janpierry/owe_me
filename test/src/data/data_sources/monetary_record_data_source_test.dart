@@ -4,6 +4,7 @@ import 'package:owe_me/src/data/data_sources/monetary_record_data_source.dart';
 import 'package:owe_me/src/data/data_sources/owe_me_data_base.dart';
 import 'package:owe_me/src/data/data_sources/owe_record_data_source.dart';
 import 'package:owe_me/src/data/data_sources/payment_record_data_source.dart';
+import 'package:owe_me/src/data/models/debtor_model.dart';
 import 'package:owe_me/src/data/models/monetary_record_model.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -24,6 +25,11 @@ void main() {
   late MockDatabase mockDatabase;
   late MockTransaction mockTransaction;
 
+  const addToBalanceSql =
+      'UPDATE ${DebtorModel.table} '
+      'SET total_debt_in_cents = total_debt_in_cents + ? '
+      'WHERE id = ?';
+
   const recurringRecord = OweRecordModel(
     id: 12,
     debtorId: 3,
@@ -37,6 +43,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(<String, Object?>{});
+    registerFallbackValue(<Object?>[]);
     registerFallbackValue((Transaction _) async {});
   });
 
@@ -75,6 +82,73 @@ void main() {
         conflictAlgorithm: any(named: 'conflictAlgorithm'),
       ),
     ).thenAnswer((_) async => 12);
+    when(
+      () => mockTransaction.delete(
+        any(),
+        where: any(named: 'where'),
+        whereArgs: any(named: 'whereArgs'),
+      ),
+    ).thenAnswer((_) async => 1);
+    when(() => mockTransaction.rawUpdate(any(), any()))
+        .thenAnswer((_) async => 1);
+  });
+
+  /// The person's balance was never overwritten with a total.
+  void verifyBalanceNotOverwritten() {
+    verifyNever(
+      () => mockTransaction.update(
+        DebtorModel.table,
+        any(),
+        where: any(named: 'where'),
+        whereArgs: any(named: 'whereArgs'),
+      ),
+    );
+  }
+
+  group('the balance moves by adding to the stored one, so a person loaded '
+      'before recurring records were created never writes them away', () {
+    test('inserting adds the delta to the person\'s balance', () async {
+      await dataSource.insertMonetaryRecordAndUpdateDebtor(
+        recurringRecord,
+        1800,
+      );
+
+      verify(() => mockTransaction.rawUpdate(addToBalanceSql, [1800, 3]))
+          .called(1);
+      verifyBalanceNotOverwritten();
+    });
+
+    test('editing adds the delta to the person\'s balance', () async {
+      await dataSource.updateMonetaryRecordAndUpdateDebtor(
+        recurringRecord,
+        300,
+      );
+
+      verify(() => mockTransaction.rawUpdate(addToBalanceSql, [300, 3]))
+          .called(1);
+      verifyBalanceNotOverwritten();
+    });
+
+    test(
+      'deleting adds the (negative) delta to the person\'s balance',
+      () async {
+        await dataSource.deleteMonetaryRecordAndUpdateDebtor(
+          recurringRecord,
+          -1800,
+        );
+
+        verify(
+          () => mockTransaction.delete(
+            OweRecordModel.table,
+            where: 'id = ?',
+            whereArgs: [12],
+          ),
+        ).called(1);
+        verify(() => mockTransaction.rawUpdate(addToBalanceSql, [-1800, 3]))
+            .called(1);
+        verifyBalanceNotOverwritten();
+      },
+    );
   });
 
   group('updateMonetaryRecordAndUpdateDebtor', () {
@@ -83,7 +157,7 @@ void main() {
       () async {
         await dataSource.updateMonetaryRecordAndUpdateDebtor(
           recurringRecord,
-          9500,
+          300,
         );
 
         final recordMap =
@@ -107,7 +181,7 @@ void main() {
     test('Inserting a recurring record keeps its recurrence link', () async {
       await dataSource.insertMonetaryRecordAndUpdateDebtor(
         recurringRecord,
-        9500,
+        1800,
       );
 
       final recordMap =

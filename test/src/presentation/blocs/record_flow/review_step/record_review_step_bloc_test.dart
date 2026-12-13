@@ -17,6 +17,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
@@ -28,8 +29,13 @@ import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/balance_preview.dart';
 import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_repetition.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
+
+class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
 class MockAddMonetaryRecordAndUpdateDebtor extends Mock
     implements AddMonetaryRecordAndUpdateDebtor {}
@@ -75,6 +81,7 @@ FavoriteDescription favorite(
 }
 
 void main() {
+  late MockAddRecurringOweRecord addRecurrence;
   // Sunday, 13 December 2026, at 14:30: "Hoje" in these tests.
   final now = DateTime(2026, 12, 13, 14, 30);
   final today = DateTime(2026, 12, 13);
@@ -117,6 +124,7 @@ void main() {
   });
 
   setUp(() {
+    addRecurrence = MockAddRecurringOweRecord();
     clock = now;
     addRecord = MockAddMonetaryRecordAndUpdateDebtor();
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
@@ -160,12 +168,14 @@ void main() {
     Debtor? debtor,
     RecordDraft? recordDraft,
     MonetaryRecord? recordToEdit,
+    RecurringOweRecord? sourceRecurrence,
   }) async {
     bloc = RecordReviewStepBloc(
       setup: RecordReviewStepSetup(
         debtor: debtor ?? ana,
         draft: recordDraft ?? draft(),
         recordToEdit: recordToEdit,
+        sourceRecurrence: sourceRecurrence,
       ),
       addMonetaryRecordAndUpdateDebtor: addRecord,
       editMonetaryRecordAndUpdateDebtor: editRecord,
@@ -174,6 +184,7 @@ void main() {
       addFavoriteDescription: addFavorite,
       removeFavoriteDescription: removeFavorite,
       loadLastPaymentMethod: loadLastPaymentMethod,
+      addRecurringOweRecord: addRecurrence,
       now: () => clock,
     );
     states = [];
@@ -1055,6 +1066,263 @@ void main() {
           recordDebtor: any(named: 'recordDebtor'),
         ),
       );
+    });
+  });
+
+  group('"Repetir" (AnotarRepeticao, AnotarResumoRepete)', () {
+    final updatedAna = person(1, 'Ana Paula', cents: 12700);
+
+    Future<void> chooseRepetition(RecordRepetition repetition) =>
+        send(RecordReviewStepRepetitionChosen(repetition: repetition));
+
+    void stubAddRecurrence(Future<Either<Failure, Debtor>> Function() answer) {
+      when(
+        () => addRecurrence(
+          firstRecord: any(named: 'firstRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+          occurrences: any(named: 'occurrences'),
+          today: any(named: 'today'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    test('a new record starts on "Não repete"', () async {
+      await openStep();
+
+      expect(bloc.state.canRepeat, isTrue);
+      expect(bloc.state.repetition, const NoRepetition());
+      expect(bloc.state.repeats, isFalse);
+      expect(bloc.state.recurrence, isNull);
+    });
+
+    test('the sheet\'s choice is kept, and repeats on the day of the '
+        'record\'s date', () async {
+      await openStep();
+
+      await chooseRepetition(const MonthlyRepetition(months: 10));
+
+      expect(bloc.state.repetition, const MonthlyRepetition(months: 10));
+      expect(bloc.state.repeats, isTrue);
+      final rule = bloc.state.recurrence!.rule;
+      expect(rule.dayOfMonth, 13);
+      expect(rule.occurrences, 10);
+      expect(rule.lastPeriod, YearMonth(2027, 9));
+    });
+
+    test('"Não repetir" turns it off again', () async {
+      await openStep();
+      await chooseRepetition(const MonthlyRepetition());
+
+      await chooseRepetition(const NoRepetition());
+
+      expect(bloc.state.repeats, isFalse);
+    });
+
+    test('a new "Eu devo" repeats too', () async {
+      await openStep(recordDraft: draft(oweType: OweType.credit));
+
+      await chooseRepetition(const MonthlyRepetition());
+
+      expect(bloc.state.repeats, isTrue);
+    });
+
+    test('a saved record does not repeat', () async {
+      await openEdit();
+
+      await chooseRepetition(const MonthlyRepetition());
+
+      expect(bloc.state.canRepeat, isFalse);
+      expect(bloc.state.repetition, const NoRepetition());
+    });
+
+    test('a payment does not repeat', () async {
+      await openStep(
+        recordDraft: PaymentRecordDraft(amount: const Money(cents: 9500)),
+      );
+
+      await chooseRepetition(const MonthlyRepetition());
+
+      expect(bloc.state.canRepeat, isFalse);
+      expect(bloc.state.repetition, const NoRepetition());
+    });
+
+    group('the balance', () {
+      test('a record of today counts once', () async {
+        await openStep();
+        await chooseRepetition(const MonthlyRepetition(months: 10));
+
+        expect(bloc.state.recordsCreatedNow, 1);
+        expect(
+          bloc.state.balancePreview,
+          const BalancePreview(
+            now: Money(cents: 9500),
+            after: Money(cents: 12700),
+          ),
+        );
+      });
+
+      test('a record dated in October counts October to December, all '
+          'created now', () async {
+        await openStep();
+        await pickDate(DateTime(2026, 10, 10));
+        await chooseRepetition(const MonthlyRepetition());
+
+        expect(bloc.state.recordsCreatedNow, 3);
+        expect(
+          bloc.state.balancePreview,
+          const BalancePreview(
+            now: Money(cents: 9500),
+            after: Money(cents: 9500 + 3 * 3200),
+          ),
+        );
+      });
+
+      test('without repeating, a past record counts once', () async {
+        await openStep();
+        await pickDate(DateTime(2026, 10, 10));
+
+        expect(bloc.state.recordsCreatedNow, 1);
+        expect(bloc.state.balancePreview?.after, const Money(cents: 12700));
+      });
+    });
+
+    group('saving', () {
+      test('without a rule, it saves the record once, as before', () async {
+        stubAdd(() async => Right(updatedAna));
+        await openStep();
+
+        await save();
+
+        expect(savedRecord().recurrenceId, isNull);
+        verifyNever(
+          () => addRecurrence(
+            firstRecord: any(named: 'firstRecord'),
+            recordDebtor: any(named: 'recordDebtor'),
+            occurrences: any(named: 'occurrences'),
+            today: any(named: 'today'),
+          ),
+        );
+        expect(bloc.state.saveStatus, FormStatus.success);
+      });
+
+      test('with "por 10 meses", it starts the recurrence with the record as '
+          'its first', () async {
+        stubAddRecurrence(() async => Right(updatedAna));
+        await openStep();
+        await chooseRepetition(const MonthlyRepetition(months: 10));
+
+        await save();
+
+        final first =
+            verify(
+                  () => addRecurrence(
+                    firstRecord: captureAny(named: 'firstRecord'),
+                    recordDebtor: ana,
+                    occurrences: 10,
+                    today: now,
+                  ),
+                ).captured.single
+                as OweRecord;
+        expect(first.amount.value, const Money(cents: 3200));
+        expect(first.description, 'Almoço');
+        expect(first.date, now);
+        verifyNever(
+          () => addRecord(
+            monetaryRecord: any(named: 'monetaryRecord'),
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        );
+        expect(bloc.state.saveStatus, FormStatus.success);
+        expect(
+          bloc.state.result,
+          RecordFlowResult(record: first, debtor: updatedAna),
+        );
+      });
+
+      test('with no end, it passes no limit', () async {
+        stubAddRecurrence(() async => Right(updatedAna));
+        await openStep();
+        await chooseRepetition(const MonthlyRepetition());
+
+        await save();
+
+        verify(
+          () => addRecurrence(
+            firstRecord: any(named: 'firstRecord'),
+            recordDebtor: ana,
+            occurrences: null,
+            today: now,
+          ),
+        ).called(1);
+      });
+
+      test('a failure is reported and the user can try again', () async {
+        stubAddRecurrence(() async => const Left(DefaultFailure('db')));
+        await openStep();
+        await chooseRepetition(const MonthlyRepetition());
+
+        await save();
+
+        expect(bloc.state.saveStatus, FormStatus.error);
+        expect(bloc.state.isSaving, isFalse);
+      });
+    });
+  });
+
+  group('a record a recurrence created (EditarOcorrencia)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 3,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+    final renamed = streaming
+        .edit(
+          amount: streaming.amount,
+          description: 'Netflix',
+          dayOfMonth: 12,
+          occurrences: null,
+        )
+        .asRight();
+
+    test('keeps its recurrence, and can\'t repeat', () async {
+      await openStep(
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+        sourceRecurrence: streaming,
+      );
+
+      expect(bloc.state.setup.sourceRecurrence, streaming);
+      expect(bloc.state.canRepeat, isFalse);
+    });
+
+    test('the recurrence edited from the note replaces it', () async {
+      await openStep(
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+        sourceRecurrence: streaming,
+      );
+
+      await send(RecordReviewStepSourceRecurrenceEdited(recurrence: renamed));
+
+      expect(bloc.state.setup.sourceRecurrence, renamed);
+      // The record being edited stays as it was.
+      expect(bloc.state.setup.recordToEdit, cinema);
+    });
+
+    test('ignored for a record of no recurrence', () async {
+      await openEdit();
+
+      await send(RecordReviewStepSourceRecurrenceEdited(recurrence: renamed));
+
+      expect(bloc.state.setup.sourceRecurrence, isNull);
     });
   });
 }

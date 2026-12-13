@@ -26,6 +26,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
@@ -41,6 +42,8 @@ import 'package:owe_me/src/presentation/models/record_flow/record_value_step_set
 import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_repeat_row.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/repeat_record_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
@@ -50,6 +53,22 @@ import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_p
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_description_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/edit_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/end_recurring_owe_record.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
+import 'package:owe_me/src/presentation/blocs/edit_recurring_record/edit_recurring_record_bloc.dart';
+import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
+
+class MockEditRecurringOweRecord extends Mock
+    implements EditRecurringOweRecord {}
+
+class MockEndRecurringOweRecord extends Mock implements EndRecurringOweRecord {}
+
+class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
 class MockAddMonetaryRecordAndUpdateDebtor extends Mock
     implements AddMonetaryRecordAndUpdateDebtor {}
@@ -81,6 +100,7 @@ class FakeAddFavoriteDescriptionParams extends Fake
     implements AddFavoriteDescriptionParams {}
 
 void main() {
+  late MockAddRecurringOweRecord addRecurrence;
   final getIt = GetIt.instance;
   const screen = Size(390, 844);
   // "Hoje" in these tests: Sunday, 13 December 2026.
@@ -128,6 +148,7 @@ void main() {
   });
 
   setUp(() {
+    addRecurrence = MockAddRecurringOweRecord();
     addRecord = MockAddMonetaryRecordAndUpdateDebtor();
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
     loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
@@ -194,6 +215,7 @@ void main() {
     Debtor? debtor,
     RecordDraft? recordDraft,
     MonetaryRecord? recordToEdit,
+    RecurringOweRecord? sourceRecurrence,
   }) async {
     tester.view
       ..physicalSize = screen
@@ -204,6 +226,7 @@ void main() {
       debtor: debtor ?? ana,
       draft: recordDraft ?? draft(),
       recordToEdit: recordToEdit,
+      sourceRecurrence: sourceRecurrence,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -226,6 +249,7 @@ void main() {
             addFavoriteDescription: addFavorite,
             removeFavoriteDescription: removeFavorite,
             loadLastPaymentMethod: loadLastPaymentMethod,
+            addRecurringOweRecord: addRecurrence,
             now: () => now,
           )..add(const RecordReviewStepOpened()),
           child: RecordReviewStepPage(
@@ -320,8 +344,9 @@ void main() {
       expect(find.text('Ontem'), findsOneWidget);
       expect(find.text('Outra data'), findsOneWidget);
       expect(selectedDate(tester), RecordDateOption.today);
-      // No "Repetir" yet (#68).
-      expect(find.text('Repetir'), findsNothing);
+      // Last, "Repetir", on "Não repete" (#68).
+      expect(find.text('Repetir'), findsOneWidget);
+      expect(find.text('Não repete'), findsOneWidget);
     });
 
     testWidgets('with no description, reads "Sem descrição" and has no star', (
@@ -751,6 +776,399 @@ void main() {
       expect(methodButtons(tester).selected, PaymentMethod.pix);
       expect(selectedDate(tester), RecordDateOption.other);
       verifyNever(() => loadLastPaymentMethod());
+    });
+  });
+
+  group('"Repetir" (AnotarRepeticao, AnotarResumoRepete)', () {
+    final repeatRow = find.byType(RecordReviewRepeatRow);
+    final sheet = find.byType(RepeatRecordSheet);
+    Finder inSheet(Finder finder) =>
+        find.descendant(of: sheet, matching: finder);
+
+    Future<void> openSheet(WidgetTester tester) async {
+      await tester.ensureVisible(repeatRow);
+      await tester.tap(repeatRow);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseInSheet(WidgetTester tester, String option) async {
+      await tester.tap(inSheet(find.text(option)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapDone(WidgetTester tester) async {
+      await tester.tap(inSheet(find.text('Pronto')));
+      await tester.pumpAndSettle();
+    }
+
+    String note(WidgetTester tester) => tester
+        .widget<RecordBalancePreviewPanel>(
+          find.byType(RecordBalancePreviewPanel),
+        )
+        .note!;
+
+    testWidgets('a new debt reads "Não repete", with no note under the '
+        'balance', (tester) async {
+      await pumpStep(tester);
+
+      expect(
+        find.descendant(of: repeatRow, matching: find.text('Não repete')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<RecordBalancePreviewPanel>(
+              find.byType(RecordBalancePreviewPanel),
+            )
+            .note,
+        isNull,
+      );
+    });
+
+    testWidgets('the sheet is titled by the record\'s day, explains itself and '
+        'offers the three choices', (tester) async {
+      await pumpStep(tester);
+
+      await openSheet(tester);
+
+      expect(inSheet(find.text('Repetir todo dia 13')), findsOneWidget);
+      expect(
+        inSheet(
+          find.text(
+            'A cada mês, no dia 13, o app cria esta anotação de novo. Ela '
+            'aparece quando você abrir o app.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(inSheet(find.text('Não repetir')), findsOneWidget);
+      expect(
+        inSheet(find.text('Todo mês, sem data para acabar')),
+        findsOneWidget,
+      );
+      expect(inSheet(find.text('Ex.: streaming, mensalidade')), findsOneWidget);
+      expect(
+        inSheet(find.text('Todo mês, por um número de meses')),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(find.text('Ex.: compra parcelada no seu cartão')),
+        findsOneWidget,
+      );
+      // The stepper shows only for a number of months.
+      expect(inSheet(find.text('12 meses')), findsNothing);
+    });
+
+    testWidgets('"por um número de meses" starts at 12; − twice makes 10, with '
+        'the last date and the total', (tester) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+
+      await chooseInSheet(tester, 'Todo mês, por um número de meses');
+      expect(inSheet(find.text('12 meses')), findsOneWidget);
+
+      await tester.tap(inSheet(find.byTooltip('Menos um mês')));
+      await tester.pump();
+      await tester.tap(inSheet(find.byTooltip('Menos um mês')));
+      await tester.pumpAndSettle();
+
+      expect(inSheet(find.text('10 meses')), findsOneWidget);
+      expect(
+        inSheet(
+          find.text(
+            'Última: 13 de setembro de 2027 · total ${currency(32000)}',
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the count never goes below 2', (tester) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+      await chooseInSheet(tester, 'Todo mês, por um número de meses');
+
+      for (var i = 0; i < 12; i++) {
+        await tester.tap(
+          inSheet(find.byTooltip('Menos um mês')),
+          warnIfMissed: false,
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(inSheet(find.text('2 meses')), findsOneWidget);
+      final minus = tester.widget<IconButton>(
+        find.ancestor(
+          of: inSheet(find.byIcon(Icons.remove)),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(minus.onPressed, isNull);
+    });
+
+    testWidgets('"Pronto" brings the rule to the row and the note to the '
+        'balance', (tester) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+      await chooseInSheet(tester, 'Todo mês, por um número de meses');
+      await tester.tap(inSheet(find.byTooltip('Menos um mês')));
+      await tester.pump();
+      await tester.tap(inSheet(find.byTooltip('Menos um mês')));
+      await tapDone(tester);
+
+      expect(sheet, findsNothing);
+      expect(
+        find.descendant(
+          of: repeatRow,
+          matching: find.text('Todo dia 13 · por 10 meses'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        note(tester),
+        'Depois, mais ${currency(3200)} todo dia 13, até 13 de setembro de '
+        '2027 (10 de 10).',
+      );
+      expect(find.text(note(tester)), findsOneWidget);
+    });
+
+    testWidgets('with no end, the row and the note say so', (tester) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+      await chooseInSheet(tester, 'Todo mês, sem data para acabar');
+      await tapDone(tester);
+
+      expect(
+        find.descendant(
+          of: repeatRow,
+          matching: find.text('Todo dia 13 · sem data para acabar'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        note(tester),
+        'Depois, mais ${currency(3200)} todo dia 13, sem data para acabar.',
+      );
+    });
+
+    testWidgets('closing the sheet with ✕ changes nothing', (tester) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+      await chooseInSheet(tester, 'Todo mês, sem data para acabar');
+
+      await tester.tap(inSheet(find.byTooltip('Fechar')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: repeatRow, matching: find.text('Não repete')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reopening the sheet starts on the choice made', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+      await openSheet(tester);
+      await chooseInSheet(tester, 'Todo mês, por um número de meses');
+      await tester.tap(inSheet(find.byTooltip('Mais um mês')));
+      await tapDone(tester);
+
+      await openSheet(tester);
+
+      expect(inSheet(find.text('13 meses')), findsOneWidget);
+    });
+
+    testWidgets('a saved record has no "Repetir"', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      expect(repeatRow, findsNothing);
+      expect(find.text('Repetir'), findsNothing);
+    });
+
+    testWidgets('a payment has no "Repetir"', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: PaymentRecordDraft(amount: const Money(cents: 9500)),
+      );
+
+      expect(repeatRow, findsNothing);
+    });
+  });
+
+  group('a record a recurrence created (EditarOcorrencia)', () {
+    final streaming = RecurringOweRecord.create(
+      id: 3,
+      debtorId: 1,
+      oweType: OweType.debt,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      rule: RecurrenceRule.create(
+        startDate: DateTime(2026, 10, 10),
+        dayOfMonth: 10,
+        occurrences: null,
+      ).asRight(),
+      lastGeneratedPeriod: YearMonth(2026, 12),
+    ).asRight();
+    final december = OweRecord.create(
+      id: 9,
+      amount: RecordAmount.create(const Money(cents: 1500)).asRight(),
+      description: 'Streaming',
+      date: DateTime(2026, 12, 10),
+      oweType: OweType.debt,
+      recurrenceId: 3,
+      recurrencePeriod: YearMonth(2026, 12),
+    ).asRight();
+    const note =
+        'Esta anotação veio da repetição Streaming (todo dia 10). Mudar aqui '
+        'vale só para ela.';
+
+    Future<void> pumpOccurrence(
+      WidgetTester tester, {
+      RecurringOweRecord? sourceRecurrence,
+    }) => pumpStep(
+      tester,
+      recordDraft: OweRecordDraft.fromEntity(december),
+      recordToEdit: december,
+      sourceRecurrence: sourceRecurrence ?? streaming,
+    );
+
+    testWidgets('a note above the card names the recurrence, in bold, and '
+        'says the edit is for this record only', (tester) async {
+      await pumpOccurrence(tester);
+
+      final noteFinder = find.byType(SourceRecurrenceNote);
+      expect(noteFinder, findsOneWidget);
+      expect(find.text(note, findRichText: true), findsOneWidget);
+      final rich = tester.widget<RichText>(
+        find.descendant(
+          of: noteFinder,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().startsWith('Esta anotação'),
+          ),
+        ),
+      );
+      TextSpan? name;
+      rich.text.visitChildren((span) {
+        if (span is TextSpan && span.text == 'Streaming') name = span;
+        return name == null;
+      });
+      expect(name?.style?.fontWeight, FontWeight.w600);
+      expect(find.text('Editar a repetição'), findsOneWidget);
+      // Above the card.
+      expect(
+        tester.getTopLeft(noteFinder).dy,
+        lessThan(tester.getTopLeft(find.byType(RecordSummaryCard)).dy),
+      );
+    });
+
+    testWidgets('one with no description is "uma repetição"', (tester) async {
+      final unnamed = streaming
+          .edit(
+            amount: streaming.amount,
+            description: null,
+            dayOfMonth: 10,
+            occurrences: null,
+          )
+          .asRight();
+
+      await pumpOccurrence(tester, sourceRecurrence: unnamed);
+
+      expect(
+        find.text(
+          'Esta anotação veio de uma repetição (todo dia 10). Mudar aqui vale '
+          'só para ela.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an ended recurrence can\'t be edited: no link', (
+      tester,
+    ) async {
+      await pumpOccurrence(
+        tester,
+        sourceRecurrence: streaming.end(DateTime(2026, 12, 11)).asRight(),
+      );
+
+      expect(find.byType(SourceRecurrenceNote), findsOneWidget);
+      expect(find.text('Editar a repetição'), findsNothing);
+    });
+
+    testWidgets('a record of no recurrence has no note', (tester) async {
+      await pumpStep(
+        tester,
+        recordDraft: OweRecordDraft.fromEntity(cinema),
+        recordToEdit: cinema,
+      );
+
+      expect(find.byType(SourceRecurrenceNote), findsNothing);
+    });
+
+    testWidgets('"Editar a repetição" opens it; saved, the note follows', (
+      tester,
+    ) async {
+      final editRecurrence = MockEditRecurringOweRecord();
+      final renamed = streaming
+          .edit(
+            amount: streaming.amount,
+            description: 'Netflix',
+            dayOfMonth: 12,
+            occurrences: null,
+          )
+          .asRight();
+      registerFallbackValue(streaming);
+      registerFallbackValue(streaming.amount);
+      when(
+        () => editRecurrence(
+          recurrence: any(named: 'recurrence'),
+          amount: any(named: 'amount'),
+          description: any(named: 'description'),
+          dayOfMonth: any(named: 'dayOfMonth'),
+          occurrences: any(named: 'occurrences'),
+        ),
+      ).thenAnswer((_) async => Right(renamed));
+      getIt.registerFactoryParam<
+        EditRecurringRecordBloc,
+        RecurringOweRecord,
+        void
+      >(
+        (recurrence, _) => EditRecurringRecordBloc(
+          recurrence: recurrence,
+          editRecurringOweRecord: editRecurrence,
+          endRecurringOweRecord: MockEndRecurringOweRecord(),
+          now: () => now,
+        ),
+      );
+      await pumpOccurrence(tester);
+
+      await tester.tap(find.text('Editar a repetição'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditRecurringRecordPage), findsOneWidget);
+
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EditRecurringRecordPage), findsNothing);
+      expect(find.text('Repetição salva'), findsOneWidget);
+      expect(
+        find.text(
+          'Esta anotação veio da repetição Netflix (todo dia 12). Mudar aqui '
+          'vale só para ela.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      // The record itself is untouched.
+      expect(saved, isEmpty);
     });
   });
 }

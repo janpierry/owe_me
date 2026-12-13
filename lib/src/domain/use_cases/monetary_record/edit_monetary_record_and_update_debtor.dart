@@ -22,6 +22,7 @@ class EditMonetaryRecordAndUpdateDebtor {
         .fold((failure) async => Left(failure), (debtorWithUpdatedDebt) async {
           final result = await _repository.editMonetaryRecordAndUpdateDebtor(
             newMonetaryRecord,
+            oldMonetaryRecord,
             debtorWithUpdatedDebt,
           );
           return result.fold(

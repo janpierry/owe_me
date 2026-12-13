@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/models/history/build_history.dart';
 import 'package:owe_me/src/presentation/models/history/history_item.dart';
@@ -279,6 +281,54 @@ void main() {
           RecordItem(november),
         ]);
       });
+    });
+
+    test('A record made by a recurrence carries it; the others carry '
+        'none', () {
+      final streaming = RecurringOweRecord.create(
+        id: 3,
+        debtorId: 1,
+        oweType: OweType.debt,
+        amount: amountOf(1500),
+        description: 'Streaming',
+        rule: RecurrenceRule.create(
+          startDate: DateTime(2026, 10, 10),
+          dayOfMonth: 10,
+          occurrences: null,
+        ).asRight(),
+      ).asRight();
+      final december = OweRecord.create(
+        id: 20,
+        amount: amountOf(1500),
+        description: 'Streaming',
+        date: DateTime(2026, 12, 10),
+        oweType: OweType.debt,
+        recurrenceId: 3,
+        recurrencePeriod: YearMonth(2026, 12),
+      ).asRight();
+      // Made by a recurrence that isn't in the list.
+      final orphan = OweRecord.create(
+        id: 21,
+        amount: amountOf(900),
+        description: 'Academia',
+        date: DateTime(2026, 12, 8),
+        oweType: OweType.debt,
+        recurrenceId: 4,
+        recurrencePeriod: YearMonth(2026, 12),
+      ).asRight();
+      final lunch = theyOweMe(3200, DateTime(2026, 12, 9), id: 22);
+
+      final items = buildHistory(
+        [december, lunch, orphan],
+        now: now,
+        recurrences: [streaming],
+      );
+
+      expect(items.whereType<RecordItem>(), [
+        RecordItem(december, recurrence: streaming),
+        RecordItem(lunch),
+        RecordItem(orphan),
+      ]);
     });
 
     test('Without [now], it takes the current month from the clock', () {

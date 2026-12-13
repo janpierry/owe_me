@@ -1,4 +1,5 @@
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/year_month.dart';
@@ -12,12 +13,20 @@ import 'package:owe_me/src/presentation/models/history/history_item.dart';
 /// the one before it are open. An older month is a single [CollapsedMonth],
 /// unless it is in [expandedMonths].
 ///
+/// A record made by one of [recurrences] carries it, so its row can say how
+/// it repeats.
+///
 /// Everything comes from the records themselves: there is no running balance.
 List<HistoryItem> buildHistory(
   List<MonetaryRecord> records, {
   DateTime? now,
   Set<YearMonth> expandedMonths = const {},
+  List<RecurringOweRecord> recurrences = const [],
 }) {
+  final recurrencesById = {
+    for (final recurrence in recurrences)
+      if (recurrence.id case final id?) id: recurrence,
+  };
   final today = YearMonth.fromDate(now ?? DateTime.now());
   final firstOpenMonth = today.plusMonths(-1);
 
@@ -42,6 +51,7 @@ List<HistoryItem> buildHistory(
         monthRecords,
         isOlder: month < firstOpenMonth,
         isExpanded: expandedMonths.contains(month),
+        recurrencesById: recurrencesById,
       ),
   ];
 }
@@ -51,13 +61,23 @@ List<HistoryItem> _monthItems(
   List<MonetaryRecord> records, {
   required bool isOlder,
   required bool isExpanded,
+  required Map<int, RecurringOweRecord> recurrencesById,
 }) {
   if (isOlder && !isExpanded) return [CollapsedMonth(summary)];
   return [
     MonthHeader(summary, isCollapsible: isOlder),
-    for (final record in records) RecordItem(record),
+    for (final record in records)
+      RecordItem(record, recurrence: _recurrenceOf(record, recurrencesById)),
   ];
 }
+
+RecurringOweRecord? _recurrenceOf(
+  MonetaryRecord record,
+  Map<int, RecurringOweRecord> recurrencesById,
+) => switch (record) {
+  OweRecord(:final recurrenceId?) => recurrencesById[recurrenceId],
+  _ => null,
+};
 
 /// Newest date first; on the same date, the record added last (higher id).
 int _newestFirst(MonetaryRecord a, MonetaryRecord b) {

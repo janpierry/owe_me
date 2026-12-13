@@ -1,10 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/generate_due_recurring_records.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 
 /// Creates the recurring records that fell due, when the app starts and each
 /// time it comes back from the background. With no server and no
 /// notifications, opening the app is when a new month's records appear.
+/// A run that creates records reports to [GeneratedRecordsNotifier], so the
+/// screens already open reload their balances.
 ///
 /// Renders [child] unchanged.
 class RecurringRecordsScheduler extends StatefulWidget {
@@ -12,6 +15,7 @@ class RecurringRecordsScheduler extends StatefulWidget {
     super.key,
     required this.child,
     this.generateDueRecurringRecords,
+    this.notifier,
     this.clock = DateTime.now,
   });
 
@@ -19,6 +23,9 @@ class RecurringRecordsScheduler extends StatefulWidget {
 
   /// Defaults to the one registered in get_it.
   final GenerateDueRecurringRecords? generateDueRecurringRecords;
+
+  /// Defaults to the one registered in get_it.
+  final GeneratedRecordsNotifier? notifier;
 
   /// The device's current date and time.
   final DateTime Function() clock;
@@ -32,6 +39,8 @@ class _RecurringRecordsSchedulerState extends State<RecurringRecordsScheduler> {
   late final GenerateDueRecurringRecords _generateDueRecurringRecords =
       widget.generateDueRecurringRecords ??
       GetIt.instance<GenerateDueRecurringRecords>();
+  late final GeneratedRecordsNotifier _notifier =
+      widget.notifier ?? GetIt.instance<GeneratedRecordsNotifier>();
   late final AppLifecycleListener _lifecycleListener;
   bool _isGenerating = false;
 
@@ -51,7 +60,8 @@ class _RecurringRecordsSchedulerState extends State<RecurringRecordsScheduler> {
     _isGenerating = true;
     try {
       // A failed run is retried on the next start or resume.
-      await _generateDueRecurringRecords(today: widget.clock());
+      final result = await _generateDueRecurringRecords(today: widget.clock());
+      result.fold((failure) {}, _notifier.notify);
     } finally {
       _isGenerating = false;
     }

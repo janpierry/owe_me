@@ -6,10 +6,13 @@ import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/containers/debtor_container.dart';
 import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/containers/recurring_records/recurring_records_container.dart';
 import 'package:owe_me/src/presentation/models/edit_person_result.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
+import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 
 /// A person's page: their balance, their history by month, and "Anotar"
 /// with them preselected (`docs/design/proposta.md` §3.1 and §5, "Pessoa").
@@ -67,13 +70,45 @@ class DebtorPage extends StatelessWidget {
     MonetaryRecord record,
   ) async {
     final bloc = context.read<DebtorBloc>();
+    final sourceRecurrence = _sourceRecurrenceOf(bloc.state, record);
     final result = await RecordFlow.editRecord(
       context,
       record: record,
       debtor: person,
+      sourceRecurrence: sourceRecurrence,
     );
-    if (result == null) return;
+    if (result == null) {
+      // Its recurrence may have been edited or ended from the review.
+      if (sourceRecurrence != null && !bloc.isClosed) {
+        bloc.add(const DebtorRefreshRequested());
+      }
+      return;
+    }
     _refresh(bloc, result.debtor);
+  }
+
+  /// The recurrence [record] came from, among the ones the history loaded.
+  RecurringOweRecord? _sourceRecurrenceOf(
+    DebtorState state,
+    MonetaryRecord record,
+  ) {
+    if (record is! OweRecord) return null;
+    final id = record.recurrenceId;
+    if (id == null || state is! DebtorMonetaryRecordHistoryLoaded) return null;
+    for (final recurrence in state.recurrences) {
+      if (recurrence.id == id) return recurrence;
+    }
+    return null;
+  }
+
+  /// Opens [person]'s "Repetições" (`PessoaRepeticoes`). Back here, the
+  /// history reloads: a recurrence edited or ended there changes how its
+  /// records read.
+  Future<void> _openRecurrences(BuildContext context, Debtor person) async {
+    final bloc = context.read<DebtorBloc>();
+    await RecurringRecordsContainer.open(context, debtor: person);
+    if (bloc.isClosed) return;
+    bloc.add(const DebtorRefreshRequested());
   }
 
   /// Shows [person]'s new balance and reloads their history. Home reloads on
@@ -124,23 +159,32 @@ class DebtorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<DebtorBloc, DebtorState>(
-      listener: _listen,
-      buildWhen: (previous, current) => current is DebtorPageState,
-      builder: (context, state) {
-        if (state is DebtorPageLoaded) {
-          final person = state.debtor;
-          return DebtorBody(
-            debtor: person,
-            onEditPersonPressed: () => _editPerson(context, person),
-            onNewRecordPressed: () => _newRecord(context, person),
-            onRecordTap: (record) => _editRecord(context, person, record),
-            onRecordLongPress: (record) =>
-                _confirmRecordRemoval(context, record),
+    // Recurring records created on start or resume change the balance and
+    // the history shown here.
+    return GeneratedRecordsListener(
+      onGenerated: (_) =>
+          context.read<DebtorBloc>().add(const DebtorRefreshRequested()),
+      child: BlocConsumer<DebtorBloc, DebtorState>(
+        listener: _listen,
+        buildWhen: (previous, current) => current is DebtorPageState,
+        builder: (context, state) {
+          if (state is DebtorPageLoaded) {
+            final person = state.debtor;
+            return DebtorBody(
+              debtor: person,
+              onEditPersonPressed: () => _editPerson(context, person),
+              onNewRecordPressed: () => _newRecord(context, person),
+              onRecordTap: (record) => _editRecord(context, person, record),
+              onRecordLongPress: (record) =>
+                  _confirmRecordRemoval(context, record),
+              onRecurrencesPressed: () => _openRecurrences(context, person),
+            );
+          }
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
           );
-        }
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      },
+        },
+      ),
     );
   }
 }

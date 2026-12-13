@@ -5,18 +5,22 @@ import 'package:owe_me/src/data/models/debtor_model.dart';
 import 'package:owe_me/src/data/models/monetary_record_model.dart';
 import 'package:sqflite/sqflite.dart';
 
+/// Each write of a record also adds [balanceDeltaInCents] to its person's
+/// stored balance, in the same transaction. The balance is never overwritten:
+/// recurring records may have been added to it in the background since the
+/// person was loaded.
 abstract class MonetaryRecordDataSource {
   Future<void> insertMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   );
   Future<void> updateMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   );
   Future<void> deleteMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   );
   Future<List<MonetaryRecordModel>> queryMonetaryRecordsByDebtorId(
     int debtorId,
@@ -41,7 +45,7 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
   @override
   Future<void> insertMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   ) async {
     final db = await _oweMeDatabase.database;
 
@@ -58,12 +62,10 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
 
-      // Update the debtor's total debt
-      await txn.update(
-        DebtorModel.table,
-        {'total_debt_in_cents': debtorTotalDebtInCents},
-        where: 'id = ?',
-        whereArgs: [monetaryRecordModel.debtorId],
+      await _addToBalance(
+        txn,
+        debtorId: monetaryRecordModel.debtorId,
+        deltaInCents: balanceDeltaInCents,
       );
     });
   }
@@ -71,7 +73,7 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
   @override
   Future<void> updateMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   ) async {
     final db = await _oweMeDatabase.database;
 
@@ -90,12 +92,10 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
         whereArgs: [monetaryRecordModel.id],
       );
 
-      // Update the debtor's total debt
-      await txn.update(
-        DebtorModel.table,
-        {'total_debt_in_cents': debtorTotalDebtInCents},
-        where: 'id = ?',
-        whereArgs: [monetaryRecordModel.debtorId],
+      await _addToBalance(
+        txn,
+        debtorId: monetaryRecordModel.debtorId,
+        deltaInCents: balanceDeltaInCents,
       );
     });
   }
@@ -103,7 +103,7 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
   @override
   Future<void> deleteMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
-    int debtorTotalDebtInCents,
+    int balanceDeltaInCents,
   ) async {
     final db = await _oweMeDatabase.database;
 
@@ -115,14 +115,26 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
         whereArgs: [monetaryRecordModel.id],
       );
 
-      // Update the debtor's total debt
-      await txn.update(
-        DebtorModel.table,
-        {'total_debt_in_cents': debtorTotalDebtInCents},
-        where: 'id = ?',
-        whereArgs: [monetaryRecordModel.debtorId],
+      await _addToBalance(
+        txn,
+        debtorId: monetaryRecordModel.debtorId,
+        deltaInCents: balanceDeltaInCents,
       );
     });
+  }
+
+  /// Adds [deltaInCents] to the person's stored balance.
+  Future<void> _addToBalance(
+    Transaction txn, {
+    required int debtorId,
+    required int deltaInCents,
+  }) async {
+    await txn.rawUpdate(
+      'UPDATE ${DebtorModel.table} '
+      'SET total_debt_in_cents = total_debt_in_cents + ? '
+      'WHERE id = ?',
+      [deltaInCents, debtorId],
+    );
   }
 
   @override

@@ -13,6 +13,7 @@ import 'package:owe_me/src/presentation/models/record_flow/record_value_step_set
 import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 
 /// Opens the record flow ("Nova anotação") and decides where its steps lead.
 ///
@@ -47,10 +48,14 @@ abstract final class RecordFlow {
 
   /// Opens a saved debt, credit or payment on the review, to edit it
   /// (`EditarRegistro`). Completes as [start] does.
+  ///
+  /// A record a recurrence created comes with it ([sourceRecurrence]): the
+  /// review says the edit changes this record only (`EditarOcorrencia`).
   static Future<RecordFlowResult?> editRecord(
     BuildContext context, {
     required MonetaryRecord record,
     required Debtor debtor,
+    RecurringOweRecord? sourceRecurrence,
   }) {
     return _run(
       context,
@@ -59,6 +64,7 @@ abstract final class RecordFlow {
           debtor: debtor,
           draft: RecordDraft.fromEntity(record),
           recordToEdit: record,
+          sourceRecurrence: sourceRecurrence,
         ),
         onSaved: onSaved,
       ),

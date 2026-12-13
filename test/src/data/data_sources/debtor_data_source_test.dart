@@ -149,4 +149,38 @@ void main() {
       ).called(1);
     });
   });
+
+  group('updateDebtor', () {
+    test('saves the nickname and leaves the balance as stored, which the '
+        'record writes move', () async {
+      when(() => mockOweMeDatabase.database)
+          .thenAnswer((_) async => mockDatabase);
+      when(
+        () => mockDatabase.update(
+          any(),
+          any(),
+          where: any(named: 'where'),
+          whereArgs: any(named: 'whereArgs'),
+        ),
+      ).thenAnswer((_) async => 1);
+
+      // The total in memory may be from before recurring records were added.
+      await dataSource.updateDebtor(
+        const DebtorModel(id: 3, nickname: 'Ana', totalDebtInCents: 9500),
+      );
+
+      final values =
+          verify(
+                () => mockDatabase.update(
+                  DebtorModel.table,
+                  captureAny(),
+                  where: 'id = ?',
+                  whereArgs: [3],
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(values['nickname'], 'Ana');
+      expect(values.containsKey('total_debt_in_cents'), isFalse);
+    });
+  });
 }

@@ -5,10 +5,13 @@ import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/recurrence_rule.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/models/enums/money_sign.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_record_row.dart';
 import 'package:owe_me/src/presentation/widgets/shared/money_text.dart';
@@ -45,6 +48,7 @@ void main() {
   Future<void> pumpRow(
     WidgetTester tester,
     MonetaryRecord record, {
+    RecurringOweRecord? recurrence,
     VoidCallback? onTap,
     VoidCallback? onLongPress,
   }) async {
@@ -55,6 +59,7 @@ void main() {
           body: Center(
             child: HistoryRecordRow(
               record: record,
+              recurrence: recurrence,
               now: now,
               onTap: onTap ?? () {},
               onLongPress: onLongPress ?? () {},
@@ -174,6 +179,99 @@ void main() {
 
       expect(taps, 1);
       expect(longPresses, 1);
+    });
+  });
+
+  group('a record made by a recurrence (PessoaHistorico)', () {
+    RecurringOweRecord recurrence({int? occurrences}) =>
+        RecurringOweRecord.create(
+          id: 3,
+          debtorId: 1,
+          oweType: OweType.debt,
+          amount: amountOf(1500),
+          description: 'Streaming',
+          rule: RecurrenceRule.create(
+            startDate: DateTime(2026, 11, 10),
+            dayOfMonth: 10,
+            occurrences: occurrences,
+          ).asRight(),
+        ).asRight();
+
+    // The 2nd month of a recurrence that started in November.
+    final streaming = OweRecord.create(
+      id: 9,
+      amount: amountOf(1500),
+      description: 'Streaming',
+      date: DateTime(2026, 12, 10),
+      oweType: OweType.debt,
+      recurrenceId: 3,
+      recurrencePeriod: YearMonth(2026, 12),
+    ).asRight();
+
+    /// The subtitle's text, ↻ aside.
+    String subtitle(WidgetTester tester) => tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.byType(HistoryRecordRow),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is RichText &&
+                  widget.text.toPlainText().startsWith('Qui, 10'),
+            ),
+          ),
+        )
+        .text
+        .toPlainText(includePlaceholders: false);
+
+    testWidgets('with no end: the day, ↻ and "todo mês", in place of the '
+        'type', (tester) async {
+      await pumpRow(tester, streaming, recurrence: recurrence());
+
+      expect(find.byIcon(Icons.repeat), findsOneWidget);
+      expect(subtitle(tester), 'Qui, 10 · todo mês');
+      expect(find.textContaining('Me deve'), findsNothing);
+    });
+
+    testWidgets('with an end: which one it is of how many', (tester) async {
+      await pumpRow(tester, streaming, recurrence: recurrence(occurrences: 10));
+
+      expect(find.byIcon(Icons.repeat), findsOneWidget);
+      expect(subtitle(tester), 'Qui, 10 · 2 de 10');
+    });
+
+    testWidgets('screen readers hear that it repeats', (tester) async {
+      await pumpRow(tester, streaming, recurrence: recurrence());
+
+      expect(
+        find.bySemanticsLabel(RegExp('Qui, 10 · repetida, todo mês')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when its recurrence isn\'t known, it still shows ↻', (
+      tester,
+    ) async {
+      await pumpRow(tester, streaming);
+
+      expect(find.byIcon(Icons.repeat), findsOneWidget);
+      expect(subtitle(tester), 'Qui, 10 · ');
+    });
+
+    testWidgets('a record typed by hand has no ↻', (tester) async {
+      await pumpRow(
+        tester,
+        oweRecord(OweType.debt, date: DateTime(2026, 12, 9)),
+        recurrence: recurrence(),
+      );
+
+      expect(find.byIcon(Icons.repeat), findsNothing);
+    });
+
+    testWidgets('a payment never has ↻', (tester) async {
+      await pumpRow(tester, pixPayment, recurrence: recurrence());
+
+      expect(find.byIcon(Icons.repeat), findsNothing);
+      expect(find.text('Sáb, 5 · Pix'), findsOneWidget);
     });
   });
 }

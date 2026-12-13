@@ -21,7 +21,9 @@ void initDebtorInjections() {
     )
     ..registerFactory<DebtorBloc>(
       () => DebtorBloc(
+        loadDebtors: inj(),
         loadDebtorMonetaryRecordHistory: inj(),
+        loadDebtorRecurringOweRecords: inj(),
         removeMonetaryRecordAndUpdateDebtor: inj(),
       ),
     )

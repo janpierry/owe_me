@@ -18,6 +18,12 @@ class DebtorPageInitialized extends DebtorEvent {
 
 class DebtorMonetaryRecordHistoryLoadRequested extends DebtorEvent {}
 
+/// Recurring records were created in the background, so the person's balance
+/// and history on screen are out of date.
+class DebtorRefreshRequested extends DebtorEvent {
+  const DebtorRefreshRequested();
+}
+
 /// The user tapped an older month of the history: a collapsed one expands,
 /// an expanded one collapses.
 class DebtorHistoryMonthToggled extends DebtorEvent {

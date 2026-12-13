@@ -17,6 +17,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
@@ -40,6 +41,8 @@ import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+
+class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -68,6 +71,7 @@ class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 class FakeDebtor extends Fake implements Debtor {}
 
 void main() {
+  late MockAddRecurringOweRecord addRecurrence;
   final getIt = GetIt.instance;
   final ana = Debtor.create(id: 1, nickname: 'Ana').asRight();
   final bia = Debtor.create(id: 2, nickname: 'Bia').asRight();
@@ -93,6 +97,7 @@ void main() {
   });
 
   setUp(() {
+    addRecurrence = MockAddRecurringOweRecord();
     results = [];
     addRecord = MockAddMonetaryRecordAndUpdateDebtor();
     when(
@@ -161,6 +166,7 @@ void main() {
           addFavoriteDescription: MockAddFavoriteDescription(),
           removeFavoriteDescription: MockRemoveFavoriteDescription(),
           loadLastPaymentMethod: loadLastPaymentMethod,
+          addRecurringOweRecord: addRecurrence,
         ),
       );
   });

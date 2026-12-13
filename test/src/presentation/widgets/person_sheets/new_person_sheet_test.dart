@@ -12,7 +12,9 @@ import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
 import 'package:owe_me/src/presentation/containers/new_person_sheet_container.dart';
@@ -23,14 +25,25 @@ class MockAddDebtor extends Mock implements AddDebtor {}
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
+class MockLoadDebtorRecurringOweRecords extends Mock
+    implements LoadDebtorRecurringOweRecords {}
+
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
 
 class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
     implements RemoveMonetaryRecordAndUpdateDebtor {}
 
+/// A person with no recurrences.
+MockLoadDebtorRecurringOweRecords loadNoRecurrences() {
+  final load = MockLoadDebtorRecurringOweRecords();
+  when(() => load(any())).thenAnswer((_) async => const Right([]));
+  return load;
+}
+
 void main() {
   final getIt = GetIt.instance;
+  late GeneratedRecordsNotifier generatedRecords;
 
   final anaPaula = Debtor.create(
     id: 1,
@@ -62,14 +75,18 @@ void main() {
           return Right(person.copyWith(id: 2).asRight());
         });
 
+    generatedRecords = GeneratedRecordsNotifier();
     getIt
+      ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords)
       ..registerFactory<NewPersonBloc>(
         () => NewPersonBloc(addDebtor: addDebtor, loadDebtors: loadDebtors),
       )
       // "Abrir <apelido>" opens the person's page.
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
+          loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
+          loadDebtorRecurringOweRecords: loadNoRecurrences(),
           removeMonetaryRecordAndUpdateDebtor:
               MockRemoveMonetaryRecordAndUpdateDebtor(),
         ),

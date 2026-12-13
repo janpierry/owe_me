@@ -9,6 +9,7 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/repositories/monetary_record_repository.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
 
 class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
   final MonetaryRecordDataSource _monetaryRecordDataSource;
@@ -31,7 +32,7 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
       );
       await _monetaryRecordDataSource.insertMonetaryRecordAndUpdateDebtor(
         monetaryRecordModel,
-        recordDebtor.totalDebt.cents,
+        monetaryRecord.applyAmountToTotalDebt(Money.zero).cents,
       );
       return const Right(null);
     } on Exception catch (e) {
@@ -43,6 +44,7 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
   @override
   Future<Either<Failure, void>> editMonetaryRecordAndUpdateDebtor(
     MonetaryRecord monetaryRecord,
+    MonetaryRecord oldMonetaryRecord,
     Debtor recordDebtor,
   ) async {
     try {
@@ -56,7 +58,11 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
       );
       await _monetaryRecordDataSource.updateMonetaryRecordAndUpdateDebtor(
         monetaryRecordModel,
-        recordDebtor.totalDebt.cents,
+        monetaryRecord
+            .applyAmountToTotalDebt(
+              oldMonetaryRecord.revertAmountFromTotalDebt(Money.zero),
+            )
+            .cents,
       );
       return const Right(null);
     } on Exception catch (e) {
@@ -81,7 +87,7 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
       );
       await _monetaryRecordDataSource.deleteMonetaryRecordAndUpdateDebtor(
         monetaryRecordModel,
-        recordDebtor.totalDebt.cents,
+        monetaryRecord.revertAmountFromTotalDebt(Money.zero).cents,
       );
       return const Right(null);
     } on Exception catch (e) {
