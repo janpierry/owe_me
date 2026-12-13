@@ -178,8 +178,9 @@ flutter run
 
 ### Upgrading from 1.0.0
 
-Version 2.0.0 changed the database and has no migrations, so it needs a fresh
-install: uninstall the MVP (1.0.0) first. Its records are not carried over.
+Install 2.0.0 over 1.0.0 without uninstalling it: on first launch the app upgrades
+the database in place (it adds what monthly recurrences need) and keeps every
+person, record, payment and favorite. Uninstalling first would delete the data.
 
 ---
 
@@ -209,7 +210,6 @@ It was a great learning experience and gave me more confidence working with loca
 
 ### 🔧 Next Steps:
 - [ ] Add error handling
-- [ ] Add database migrations, so later versions keep the data
 
 ---
 
