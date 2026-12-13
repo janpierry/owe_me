@@ -4,12 +4,16 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/presentation/models/enums/balance_standing.dart';
+import 'package:owe_me/src/presentation/models/home_summary.dart';
 
 part 'home_debtors_event.dart';
 part 'home_debtors_state.dart';
 
 class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
   final LoadDebtors _loadDebtorsUseCase;
+
+  /// The people in the database's order (insertion order).
   List<Debtor> _debtors = [];
 
   HomeDebtorsBloc({required LoadDebtors loadDebtors})
@@ -27,7 +31,7 @@ class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
     final response = await _loadDebtorsUseCase();
     response.fold((exception) => emit(HomeDebtorsError()), (debtors) {
       _debtors = debtors;
-      emit(HomeDebtorsLoaded(debtors: _debtors));
+      _emitLoaded(emit);
     });
   }
 
@@ -39,6 +43,38 @@ class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
     // content, so a mutated list would equal the previous state and be
     // dropped. It goes last, as the database lists people in insertion order.
     _debtors = [..._debtors, event.debtor];
-    emit(HomeDebtorsLoaded(debtors: _debtors));
+    _emitLoaded(emit);
+  }
+
+  void _emitLoaded(Emitter<HomeDebtorsState> emit) {
+    emit(
+      HomeDebtorsLoaded(
+        debtors: _sortedForHome(_debtors),
+        summary: HomeSummary.of(_debtors),
+      ),
+    );
+  }
+
+  /// The Home's order (`docs/design/proposta.md` §5, "Main"): who owes you,
+  /// from the largest balance; then whom you owe, from the largest debt; then
+  /// the settled. Equal balances keep the database order.
+  ///
+  /// [List.sort] isn't stable, so each person carries their position as the
+  /// last tie-breaker.
+  static List<Debtor> _sortedForHome(List<Debtor> people) {
+    final positioned = people.indexed.toList()
+      ..sort((a, b) {
+        final (positionA, personA) = a;
+        final (positionB, personB) = b;
+        final byStanding = BalanceStanding.of(personA.totalDebt).index
+            .compareTo(BalanceStanding.of(personB.totalDebt).index);
+        if (byStanding != 0) return byStanding;
+        final byAmount = personB.totalDebt.cents.abs().compareTo(
+          personA.totalDebt.cents.abs(),
+        );
+        if (byAmount != 0) return byAmount;
+        return positionA.compareTo(positionB);
+      });
+    return [for (final (_, person) in positioned) person];
   }
 }
