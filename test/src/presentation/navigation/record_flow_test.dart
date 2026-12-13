@@ -16,15 +16,20 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/set_owe_record/info_review/set_owe_record_info_review_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/set_payment_record/info_review/set_payment_record_info_review_bloc.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_description_step_container.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_info_review_container.dart';
+import 'package:owe_me/src/presentation/containers/record_flow/record_review_step_container.dart';
 import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_form_container.dart';
 import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_info_review_container.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
@@ -32,7 +37,7 @@ import 'package:owe_me/src/presentation/models/record_flow/record_value_step_set
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
-import 'package:owe_me/src/presentation/pages/set_owe_record/set_owe_record_date_step_page.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
@@ -64,9 +69,55 @@ void main() {
   final ana = Debtor.create(id: 1, nickname: 'Ana').asRight();
   final bia = Debtor.create(id: 2, nickname: 'Bia').asRight();
 
-  setUpAll(() => registerFallbackValue(FakeDebtor()));
+  // A saved debt of Ana's, as her page opens it to edit.
+  final lunch = OweRecord.create(
+    id: 7,
+    amount: RecordAmount.create(const Money(cents: 4500)).asRight(),
+    description: 'Cinema',
+    date: DateTime(2026, 12, 2),
+    oweType: OweType.debt,
+  ).asRight();
+
+  late MockAddMonetaryRecordAndUpdateDebtor addRecord;
+  late MockEditMonetaryRecordAndUpdateDebtor editRecord;
+
+  /// What the flow completed with, once it closed.
+  late List<RecordFlowResult?> results;
+
+  setUpAll(() {
+    registerFallbackValue(FakeDebtor());
+    registerFallbackValue(lunch);
+  });
 
   setUp(() {
+    results = [];
+    addRecord = MockAddMonetaryRecordAndUpdateDebtor();
+    when(
+      () => addRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer(
+      (invocation) async => Right(
+        (invocation.namedArguments[#recordDebtor] as Debtor)
+            .withMonetaryRecordAdded(
+              invocation.namedArguments[#monetaryRecord] as MonetaryRecord,
+            )
+            .asRight(),
+      ),
+    );
+    editRecord = MockEditMonetaryRecordAndUpdateDebtor();
+    when(
+      () => editRecord(
+        newMonetaryRecord: any(named: 'newMonetaryRecord'),
+        oldMonetaryRecord: any(named: 'oldMonetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer(
+      (invocation) async =>
+          Right(invocation.namedArguments[#recordDebtor] as Debtor),
+    );
+
     final loadDebtors = MockLoadDebtors();
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana, bia]));
     final loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
@@ -91,12 +142,15 @@ void main() {
           removeFavoriteDescription: MockRemoveFavoriteDescription(),
         ),
       )
-      ..registerFactory<SetOweRecordInfoReviewBloc>(
-        () => SetOweRecordInfoReviewBloc(
-          addMonetaryRecordAndUpdateDebtor:
-              MockAddMonetaryRecordAndUpdateDebtor(),
-          editMonetaryRecordAndUpdateDebtor:
-              MockEditMonetaryRecordAndUpdateDebtor(),
+      ..registerFactoryParam<RecordReviewStepBloc, RecordReviewStepSetup, void>(
+        (setup, _) => RecordReviewStepBloc(
+          setup: setup,
+          addMonetaryRecordAndUpdateDebtor: addRecord,
+          editMonetaryRecordAndUpdateDebtor: editRecord,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
+          addFavoriteDescription: MockAddFavoriteDescription(),
+          removeFavoriteDescription: MockRemoveFavoriteDescription(),
         ),
       )
       ..registerFactory<SetPaymentRecordInfoReviewBloc>(
@@ -115,7 +169,7 @@ void main() {
   /// point does, and taps it.
   Future<void> openFrom(
     WidgetTester tester,
-    void Function(BuildContext context) open,
+    Future<Object?> Function(BuildContext context) open,
   ) async {
     // The test font draws every glyph 1em wide; the older pages after the
     // first step overflow a phone-sized screen with it.
@@ -129,7 +183,10 @@ void main() {
           builder: (context) => Scaffold(
             body: Center(
               child: TextButton(
-                onPressed: () => open(context),
+                onPressed: () async {
+                  final result = await open(context);
+                  if (result is RecordFlowResult?) results.add(result);
+                },
                 child: const Text('Abrir'),
               ),
             ),
@@ -200,12 +257,11 @@ void main() {
     });
 
     testWidgets(
-      'the description step goes on to the date step with the description',
+      'the description step goes on to the review with the description',
       (tester) async {
         await openFrom(
           tester,
-          (context) =>
-              RecordFlow.start(context, debtor: ana, fromDebtorPage: true),
+          (context) => RecordFlow.start(context, debtor: ana),
         );
         await typeAmount(tester, '3200');
         await tapContinue(tester);
@@ -213,15 +269,14 @@ void main() {
         await typeDescription(tester, 'Almoço');
         await tapContinue(tester);
 
-        final next = tester.widget<SetOweRecordDateStepPage>(
-          find.byType(SetOweRecordDateStepPage),
+        final next = tester.widget<RecordReviewStepContainer>(
+          find.byType(RecordReviewStepContainer),
         );
-        expect(next.recordDebtor, ana);
-        expect(next.oweRecordDraft.description, 'Almoço');
-        expect(next.oweRecordDraft.amount, const Money(cents: 3200));
-        expect(next.oweRecordToEdit, isNull);
-        expect(next.isReviewing, isFalse);
-        expect(next.fromDebtorPage, isTrue);
+        expect(next.setup.debtor, ana);
+        expect(next.setup.draft.description, 'Almoço');
+        expect(next.setup.draft.amount, const Money(cents: 3200));
+        expect(next.setup.draft.oweType, OweType.debt);
+        expect(next.setup.isEditingRecord, isFalse);
       },
     );
 
@@ -257,7 +312,9 @@ void main() {
       },
     );
 
-    testWidgets('the close button leaves the flow', (tester) async {
+    testWidgets('the close button leaves the flow, with nothing saved', (
+      tester,
+    ) async {
       await openFrom(tester, (context) => RecordFlow.start(context));
 
       await tester.tap(find.byTooltip('Fechar'));
@@ -265,67 +322,177 @@ void main() {
 
       expect(find.byType(RecordValueStepPage), findsNothing);
       expect(find.text('Abrir'), findsOneWidget);
+      expect(results, [null]);
     });
   });
 
-  group('the debt review\'s description pencil', () {
-    final draft = OweRecordDraft(
-      oweType: OweType.debt,
-      amount: const Money(cents: 3200),
-      description: 'Almoço',
-      date: DateTime(2026, 12, 9),
-    );
+  group('saving from the review', () {
+    String currency(int cents) =>
+        MoneyFormatter.toStringCurrency(Money(cents: cents));
 
-    Finder descriptionPencil() => find
-        .descendant(
-          of: find
-              .ancestor(
-                of: find.text('Descrição: Almoço', findRichText: true),
-                matching: find.byType(Row),
-              )
-              .first,
-          matching: find.byIcon(Icons.edit),
-        )
-        .first;
+    /// Goes through the three steps for Ana: R\$ 32,00 and [description].
+    Future<void> fillSteps(WidgetTester tester, {String? description}) async {
+      await typeAmount(tester, '3200');
+      await tapContinue(tester);
+      if (description != null) await typeDescription(tester, description);
+      await tapContinue(tester);
+    }
 
     testWidgets(
-      'opens the description step and returns the new description to the '
-      'same review',
+      '"Anotar" closes every step, back to where the flow started, with the '
+      'confirmation (HomeConfirmado), and hands back what was saved',
       (tester) async {
         await openFrom(
           tester,
-          (context) => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (context) => SetOweRecordInfoReviewContainer(
-                oweRecordDraft: draft,
-                recordDebtor: ana,
-                oweRecordToEdit: null,
-                fromDebtorPage: false,
-              ),
-            ),
-          ),
+          (context) => RecordFlow.start(context, debtor: ana),
+        );
+        await fillSteps(tester, description: 'Almoço');
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir'), findsOneWidget);
+        expect(find.byType(RecordReviewStepPage), findsNothing);
+        expect(find.byType(RecordDescriptionStepPage), findsNothing);
+        expect(find.byType(RecordValueStepPage), findsNothing);
+        expect(
+          find.text('Anotado: Almoço, ${currency(3200)} para Ana'),
+          findsOneWidget,
+        );
+        final result = results.single!;
+        expect(result.debtor.totalDebt, const Money(cents: 3200));
+        expect(result.wasEdited, isFalse);
+        final record = result.record as OweRecord;
+        expect(record.description, 'Almoço');
+        expect(record.amount.value, const Money(cents: 3200));
+      },
+    );
+
+    testWidgets('without a description, the confirmation leaves it out', (
+      tester,
+    ) async {
+      await openFrom(
+        tester,
+        (context) => RecordFlow.start(context, debtor: ana),
+      );
+      await fillSteps(tester);
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Anotado: ${currency(3200)} para Ana'), findsOneWidget);
+    });
+
+    testWidgets(
+      'after the review sent the user back to the first step, saving still '
+      'closes the whole flow',
+      (tester) async {
+        await openFrom(
+          tester,
+          (context) => RecordFlow.start(context, debtor: ana),
+        );
+        await fillSteps(tester, description: 'Almoço');
+
+        await tester.tap(find.byType(RecordReviewValueRow));
+        await tester.pumpAndSettle();
+        await typeAmount(tester, '5000');
+        await tapContinue(tester);
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir'), findsOneWidget);
+        expect(
+          find.text('Anotado: Almoço, ${currency(5000)} para Ana'),
+          findsOneWidget,
+        );
+        expect(results.single!.debtor.totalDebt, const Money(cents: 5000));
+      },
+    );
+
+    testWidgets('back from the review returns to the description step', (
+      tester,
+    ) async {
+      await openFrom(
+        tester,
+        (context) => RecordFlow.start(context, debtor: ana),
+      );
+      await fillSteps(tester, description: 'Almoço');
+
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
+      expect(results, isEmpty);
+    });
+  });
+
+  group('RecordFlow.editOweRecord', () {
+    testWidgets(
+      'opens the record on the review to edit it, and "Salvar" returns with '
+      'the edit',
+      (tester) async {
+        await openFrom(
+          tester,
+          (context) =>
+              RecordFlow.editOweRecord(context, record: lunch, debtor: ana),
         );
 
-        await tester.tap(descriptionPencil());
+        expect(find.text('Editar anotação'), findsOneWidget);
+        final review = tester.widget<RecordReviewStepContainer>(
+          find.byType(RecordReviewStepContainer),
+        );
+        expect(review.setup.recordToEdit, lunch);
+        expect(review.setup.draft.description, 'Cinema');
+
+        await tester.tap(find.text('Salvar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir'), findsOneWidget);
+        expect(
+          find.text(
+            'Anotação salva: Cinema, '
+            '${MoneyFormatter.toStringCurrency(const Money(cents: 4500))}',
+          ),
+          findsOneWidget,
+        );
+        expect(results.single!.wasEdited, isTrue);
+        verify(
+          () => editRecord(
+            newMonetaryRecord: lunch,
+            oldMonetaryRecord: lunch,
+            recordDebtor: ana,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'the description row opens the description step in edit mode, and the '
+      'new description comes back to the same review',
+      (tester) async {
+        await openFrom(
+          tester,
+          (context) =>
+              RecordFlow.editOweRecord(context, record: lunch, debtor: ana),
+        );
+
+        await tester.tap(find.text('Cinema'));
         await tester.pumpAndSettle();
         expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
-        expect(find.text('Almoço'), findsOneWidget);
+        expect(find.text('Editar anotação'), findsOneWidget);
 
-        await typeDescription(tester, 'Cinema');
+        await typeDescription(tester, 'Teatro');
         await tapContinue(tester);
 
-        final review = tester.widget<SetOweRecordInfoReviewContainer>(
-          find.byType(SetOweRecordInfoReviewContainer),
-        );
-        expect(review.recordDebtor, ana);
-        expect(review.oweRecordDraft.description, 'Cinema');
-        expect(review.oweRecordDraft.amount, const Money(cents: 3200));
-        expect(review.oweRecordDraft.date, DateTime(2026, 12, 9));
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        expect(find.text('Teatro'), findsOneWidget);
 
-        // The review was replaced, not stacked: back leaves it.
-        await tester.pageBack();
+        // The review stayed where it was: back leaves it.
+        await tester.tap(find.byTooltip('Voltar'));
         await tester.pumpAndSettle();
         expect(find.text('Abrir'), findsOneWidget);
+        expect(results, [null]);
       },
     );
   });
@@ -339,7 +506,7 @@ void main() {
 
     Future<void> openReview(WidgetTester tester) => openFrom(
       tester,
-      (context) => Navigator.of(context).push(
+      (context) => Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (context) => SetPaymentRecordInfoReviewContainer(
             paymentRecordDraft: draft,
