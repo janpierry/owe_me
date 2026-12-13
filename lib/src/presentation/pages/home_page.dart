@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
@@ -21,8 +23,13 @@ import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 /// thumb zone (`docs/design/proposta.md` §3.1 and §5, "Home").
 ///
 /// A record saved from here comes back with its confirmation snackbar, whose
-/// "Desfazer" deletes it (`HomeConfirmado`).
+/// "Desfazer" deletes it, and its person's row tinted for a moment
+/// (`HomeConfirmado`).
 class HomePage extends StatefulWidget {
+  /// How long the row of the person just saved for stays tinted before it
+  /// fades out.
+  static const Duration highlightDuration = Duration(seconds: 2);
+
   const HomePage({super.key});
 
   @override
@@ -30,14 +37,25 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  /// The person a record was just saved for, whose row is tinted.
+  int? _highlightedPersonId;
+  Timer? _highlightTimer;
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    super.dispose();
+  }
+
   /// Opens the record flow. A saved record comes back here: Home reloads
-  /// (see [build]) and confirms it, with "Desfazer".
+  /// (see [build]), tints its person's row and confirms it, with "Desfazer".
   Future<void> _newRecord() async {
     final bloc = context.read<HomeDebtorsBloc>();
     final result = await RecordFlow.start(context);
     if (!mounted) return;
     switch (result) {
       case RecordAdded():
+        _highlight(result.debtor);
         UndoSnackBar.show(
           context,
           message: result.confirmation,
@@ -49,10 +67,19 @@ class _HomePageState extends State<HomePage> {
       // Taking a recurrence back is more than deleting a record: no
       // "Desfazer".
       case RecurrenceStarted():
+        _highlight(result.debtor);
         _showSnackBar(result.confirmation);
       case RecordEdited() || RecordDeleted() || null:
         break;
     }
+  }
+
+  void _highlight(Debtor person) {
+    _highlightTimer?.cancel();
+    setState(() => _highlightedPersonId = person.id);
+    _highlightTimer = Timer(HomePage.highlightDuration, () {
+      if (mounted) setState(() => _highlightedPersonId = null);
+    });
   }
 
   /// Opens the "Nova pessoa" sheet; the saved person joins the list without
@@ -125,6 +152,7 @@ class _HomePageState extends State<HomePage> {
                   people: debtors,
                   onAddPerson: _addPerson,
                   onPersonTap: _openPerson,
+                  highlightedPersonId: _highlightedPersonId,
                 ),
                 HomeDebtorsError() => HomeErrorState(onRetry: _reload),
                 HomeDebtorsInitial() ||

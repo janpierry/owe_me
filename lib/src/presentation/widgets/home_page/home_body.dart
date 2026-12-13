@@ -14,12 +14,16 @@ class HomeBody extends StatelessWidget {
   final VoidCallback onAddPerson;
   final ValueChanged<Debtor> onPersonTap;
 
+  /// See [HomePeopleSection.highlightedPersonId].
+  final int? highlightedPersonId;
+
   const HomeBody({
     super.key,
     required this.summary,
     required this.people,
     required this.onAddPerson,
     required this.onPersonTap,
+    this.highlightedPersonId,
   });
 
   @override
@@ -41,6 +45,7 @@ class HomeBody extends StatelessWidget {
           people: people,
           onAddPerson: onAddPerson,
           onPersonTap: onPersonTap,
+          highlightedPersonId: highlightedPersonId,
         ),
       ],
     );
