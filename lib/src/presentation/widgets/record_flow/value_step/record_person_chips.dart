@@ -4,6 +4,7 @@ import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/presentation/widgets/shared/dashed_outline_painter.dart';
 import 'package:owe_me/src/presentation/widgets/shared/person_avatar.dart';
 
 /// The people of the record flow's first step: a chip per person (avatar and
@@ -122,7 +123,7 @@ class _PersonChip extends StatelessWidget {
             onTap: onTap,
             child: CustomPaint(
               foregroundPainter: isDashed
-                  ? _DashedStadiumPainter(color: neutral.contornoSuave)
+                  ? DashedOutlinePainter(color: neutral.contornoSuave)
                   : null,
               child: SizedBox(
                 height: OweMeSizes.chip,
@@ -156,37 +157,4 @@ class _PersonChip extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A 1 px dashed outline around a stadium, for the "Nova pessoa" chip.
-/// Flutter's borders are solid only.
-class _DashedStadiumPainter extends CustomPainter {
-  static const double _dash = 4;
-  static const double _gap = 3;
-
-  final Color color;
-
-  const _DashedStadiumPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(0.5);
-    final outline = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
-      );
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final metric in outline.computeMetrics()) {
-      for (var start = 0.0; start < metric.length; start += _dash + _gap) {
-        canvas.drawPath(metric.extractPath(start, start + _dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedStadiumPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

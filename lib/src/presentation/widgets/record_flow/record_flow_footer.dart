@@ -10,6 +10,11 @@ import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area
 /// The button keeps the area's 16 px sides; the artboards use 20, a gap the
 /// proposal accepts.
 class RecordFlowFooter extends StatelessWidget {
+  /// Its height above the system's bottom inset: the line, the button and
+  /// 16 px above and below it. A snackbar shown with the footer keeps this
+  /// much clear, so it doesn't cover the button.
+  static const double height = 1 + 16 + OweMeSizes.bottomActionButton + 16;
+
   final String label;
   final VoidCallback onPressed;
 

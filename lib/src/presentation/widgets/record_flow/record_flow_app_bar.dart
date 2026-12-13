@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 
-/// The header of the record flow's steps: a close button, the title and,
-/// under it, the step indicator (`AnotarValor`).
+/// The button before the title of a record flow step. Either one leaves the
+/// step, the way the system's back does.
+enum RecordFlowLeading {
+  /// ✕ "Fechar": the first step, which leaves the flow (`AnotarValor`).
+  close(Icons.close, 'Fechar'),
+
+  /// ← "Voltar": the later steps, which go back a step (`AnotarDescricao`).
+  back(Icons.arrow_back, 'Voltar');
+
+  final IconData icon;
+  final String tooltip;
+
+  const RecordFlowLeading(this.icon, this.tooltip);
+}
+
+/// The header of the record flow's steps: a close or back button, the title
+/// and, under it, the step indicator (`AnotarValor`, `AnotarDescricao`).
 ///
-/// It is 64 px tall. The close button leaves the step, the way the system's
-/// back does.
+/// It is 64 px tall.
 class RecordFlowAppBar extends StatelessWidget implements PreferredSizeWidget {
   static const double height = 64;
 
@@ -13,7 +27,14 @@ class RecordFlowAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Usually a `RecordStepper`; none when editing a saved record.
   final Widget? stepper;
 
-  const RecordFlowAppBar({super.key, required this.title, this.stepper});
+  final RecordFlowLeading leading;
+
+  const RecordFlowAppBar({
+    super.key,
+    required this.title,
+    this.stepper,
+    this.leading = RecordFlowLeading.close,
+  });
 
   @override
   Size get preferredSize => const Size.fromHeight(height);
@@ -25,8 +46,8 @@ class RecordFlowAppBar extends StatelessWidget implements PreferredSizeWidget {
       toolbarHeight: height,
       automaticallyImplyLeading: false,
       leading: IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: 'Fechar',
+        icon: Icon(leading.icon),
+        tooltip: leading.tooltip,
         onPressed: () => Navigator.of(context).maybePop(),
       ),
       // The leading slot is 56 px wide, so the title starts at 56 as drawn.
