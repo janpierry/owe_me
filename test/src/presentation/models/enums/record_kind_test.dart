@@ -97,6 +97,12 @@ void main() {
       expect(RecordKind.theyPaidMe.isPayment, isTrue);
     });
 
+    test('asks for the person in the direction of the kind', () {
+      expect(RecordKind.theyOweMe.personQuestion, 'Quem te deve?');
+      expect(RecordKind.iOweThem.personQuestion, 'Para quem você deve?');
+      expect(RecordKind.theyPaidMe.personQuestion, 'Quem te pagou?');
+    });
+
     test('round-trips every OweType', () {
       for (final oweType in OweType.values) {
         expect(RecordKind.fromOweType(oweType).oweType, oweType);
