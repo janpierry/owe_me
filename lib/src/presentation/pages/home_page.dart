@@ -65,7 +65,10 @@ class HomePage extends StatelessWidget {
               ),
             ),
             body: switch (state) {
+              // The first record creates its person on the way; Home
+              // reloads when the user comes back (`PrimeiraAnotacao`).
               HomeDebtorsLoaded(debtors: []) => HomeEmptyState(
+                onFirstRecord: () => RecordFlow.start(context),
                 onAddPerson: () => _addPerson(context),
               ),
               HomeDebtorsLoaded(:final debtors, :final summary) => HomeBody(

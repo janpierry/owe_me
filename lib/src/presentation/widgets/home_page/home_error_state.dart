@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_message.dart';
 
-/// The Home when the people couldn't be loaded, with the copy of `HomeErro`.
-/// Its full design comes with #65.
+/// The Home when the people couldn't be loaded (`HomeErro`).
 class HomeErrorState extends StatelessWidget {
   final VoidCallback onRetry;
 
@@ -20,11 +19,14 @@ class HomeErrorState extends StatelessWidget {
       body:
           'Seus dados continuam salvos neste aparelho. Tente de novo; se não '
           'resolver, feche e abra o app.',
-      action: FilledButton.icon(
-        onPressed: onRetry,
-        icon: const Icon(Icons.refresh),
-        label: const Text('Tentar de novo'),
-      ),
+      actions: [
+        FilledButton.icon(
+          style: HomeMessage.primaryButtonStyle,
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Tentar de novo'),
+        ),
+      ],
     );
   }
 }
