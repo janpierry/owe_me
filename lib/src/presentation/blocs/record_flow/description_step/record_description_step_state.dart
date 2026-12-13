@@ -1,35 +1,5 @@
 part of 'record_description_step_bloc.dart';
 
-/// A change to the favorites that the page announces in a snackbar with
-/// "Desfazer".
-sealed class FavoriteChange extends Equatable {
-  final FavoriteDescription favorite;
-
-  const FavoriteChange(this.favorite);
-
-  @override
-  List<Object?> get props => [favorite];
-}
-
-/// [favorite] was saved, with its new id. Undoing removes it.
-final class FavoriteSaved extends FavoriteChange {
-  const FavoriteSaved(super.favorite);
-}
-
-/// [favorite] was removed from [index] of the list. Undoing saves it again,
-/// back in its place.
-final class FavoriteRemoved extends FavoriteChange {
-  final int index;
-
-  const FavoriteRemoved(super.favorite, {required this.index});
-
-  @override
-  List<Object?> get props => [favorite, index];
-}
-
-/// Which change to the favorites could not be saved.
-enum FavoriteChangeError { save, remove }
-
 final class RecordDescriptionStepState extends Equatable {
   final RecordDescriptionStepSetup setup;
 
@@ -94,22 +64,16 @@ final class RecordDescriptionStepState extends Equatable {
   /// typed text, ignoring case and accents ("acai" finds "Açaí").
   List<FavoriteDescription> get visibleFavorites {
     if (!isFiltering) return favorites;
-    final key = _searchKey(query);
+    final key = favoriteSearchKey(query);
     return [
       for (final favorite in favorites)
-        if (_searchKey(favorite.description).contains(key)) favorite,
+        if (favoriteSearchKey(favorite.description).contains(key)) favorite,
     ];
   }
 
   /// The favorite the typed text already is, ignoring case and accents: its
   /// chip shows a ✓ and the star is filled.
-  FavoriteDescription? get matchingFavorite {
-    if (query.isEmpty) return null;
-    final key = _searchKey(query);
-    return favorites
-        .where((favorite) => _searchKey(favorite.description) == key)
-        .firstOrNull;
-  }
+  FavoriteDescription? get matchingFavorite => favorites.matching(query);
 
   bool isSelected(FavoriteDescription favorite) => matchingFavorite == favorite;
 
@@ -168,6 +132,3 @@ final class RecordDescriptionStepState extends Equatable {
     status,
   ];
 }
-
-/// [text] as the search compares it: trimmed, lower case, without accents.
-String _searchKey(String text) => text.trim().toLowerCase().removeDiacritics();

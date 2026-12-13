@@ -4,6 +4,7 @@ import 'package:owe_me/src/presentation/blocs/record_flow/description_step/recor
 import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_step.dart';
+import 'package:owe_me/src/presentation/models/record_flow/favorite_change.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_step_body.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
