@@ -78,6 +78,19 @@ void main() {
         expect(palette.contra, isNot(palette.perigo));
       });
 
+      test('styles the system bars so their icons read on the mode', () {
+        final style = theme.appBarTheme.systemOverlayStyle!;
+        // Dark icons on the light paper, light icons on the dark one.
+        final icons = name == 'light' ? Brightness.dark : Brightness.light;
+
+        expect(style.statusBarColor, const Color(0x00000000));
+        expect(style.statusBarIconBrightness, icons);
+        // iOS takes the bar's own brightness: a light bar has dark text.
+        expect(style.statusBarBrightness, theme.brightness);
+        expect(style.systemNavigationBarColor, palette.papel);
+        expect(style.systemNavigationBarIconBrightness, icons);
+      });
+
       test('sets Inter and the typography tokens in the text theme', () {
         final text = theme.textTheme;
         expect(text.bodyMedium!.fontFamily, 'Inter');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
@@ -15,16 +16,22 @@ class App extends StatelessWidget {
       title: 'OweMe',
       theme: OweMeTheme.light,
       darkTheme: OweMeTheme.dark,
-      // Light only until dark mode is done (#66).
-      themeMode: ThemeMode.light,
+      // Follows the system's light or dark mode; there is no in-app switch.
+      themeMode: ThemeMode.system,
       home: const HomeContainer(),
-      // Says so when recurring records were created on start or resume
-      // (`docs/design/proposta.md` §3.7 C). The screens reload on their own.
-      builder: (context, child) => GeneratedRecordsListener(
-        onGenerated: (count) => ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(generatedRecordsMessage(count)))),
-        child: child ?? const SizedBox.shrink(),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // The app bars' style, over the whole app: screens without an app
+        // bar and the navigation bar at the bottom get readable icons too.
+        value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+        // Says so when recurring records were created on start or resume
+        // (`docs/design/proposta.md` §3.7 C). The screens reload on their
+        // own.
+        child: GeneratedRecordsListener(
+          onGenerated: (count) => ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(generatedRecordsMessage(count))),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       // Lets Home reload when the user comes back to it.
       navigatorObservers: [appRouteObserver],

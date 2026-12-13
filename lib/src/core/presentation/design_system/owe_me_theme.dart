@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/money_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
@@ -87,6 +88,7 @@ abstract final class OweMeTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         titleTextStyle: OweMeTextStyles.tituloTela.copyWith(color: p.tinta),
+        systemOverlayStyle: _systemBars(p, brightness),
       ),
       cardTheme: CardThemeData(
         color: p.superficie,
@@ -224,6 +226,30 @@ abstract final class OweMeTheme {
     labelMedium: OweMeTextStyles.rotulo,
     labelSmall: OweMeTextStyles.legenda,
   );
+
+  /// The status and navigation bars over [OweMePalette.papel]: their icons
+  /// are dark in light mode and light in dark mode.
+  ///
+  /// The app bars take it from the theme; `App` also sets it on the whole
+  /// app, for screens without one and for the navigation bar at the bottom.
+  /// The navigation bar's color only shows before Android 15, which draws
+  /// the app behind it.
+  static SystemUiOverlayStyle _systemBars(
+    OweMePalette p,
+    Brightness brightness,
+  ) {
+    final icons = brightness == Brightness.light
+        ? Brightness.dark
+        : Brightness.light;
+    return SystemUiOverlayStyle(
+      statusBarColor: const Color(0x00000000),
+      statusBarIconBrightness: icons,
+      // iOS reads the bar's own brightness: a light bar has dark text.
+      statusBarBrightness: brightness,
+      systemNavigationBarColor: p.papel,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
 
   static OutlineInputBorder _fieldBorder(Color color, double width) {
     return OutlineInputBorder(
