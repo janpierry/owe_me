@@ -4,6 +4,7 @@ import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/error/failures/mapping_failures.dart';
 import 'package:owe_me/src/data/data_sources/favorite_description_data_source.dart';
 import 'package:owe_me/src/data/adapters/favorite_description_adapter.dart';
+import 'package:owe_me/src/data/models/favorite_description_model.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/repositories/favorite_description_repository.dart';
@@ -17,7 +18,7 @@ class FavoriteDescriptionRepositoryImpl
   });
 
   @override
-  Future<Either<Failure, void>> addFavoriteDescription(
+  Future<Either<Failure, FavoriteDescription>> addFavoriteDescription(
     FavoriteDescription favoriteDescription,
     Debtor debtor,
   ) async {
@@ -30,10 +31,18 @@ class FavoriteDescriptionRepositoryImpl
         entity: favoriteDescription,
         debtorId: debtorId,
       );
-      await _favoriteDescriptionDataSource.insertFavoriteDescription(
+      final id = await _favoriteDescriptionDataSource.insertFavoriteDescription(
         favoriteDescriptionModel,
       );
-      return const Right(null);
+      final saved = FavoriteDescriptionModel(
+        id: id,
+        debtorId: debtorId,
+        description: favoriteDescriptionModel.description,
+        favoriteType: favoriteDescriptionModel.favoriteType,
+      );
+      return Right(FavoriteDescriptionAdapter.toEntity(saved));
+    } on DataIntegrityException catch (e) {
+      return Left(DataIntegrityFailure(e.message));
     } on Exception catch (e) {
       //TODO: handle specific Failures
       return Left(DefaultFailure(e.toString()));
@@ -112,6 +121,25 @@ class FavoriteDescriptionRepositoryImpl
       return Right(favoriteDescriptions);
     } on DataIntegrityException catch (e) {
       return Left(DataIntegrityFailure(e.message));
+    } on Exception catch (e) {
+      //TODO: handle specific Failures
+      return Left(DefaultFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> removeFavoriteDescription(
+    FavoriteDescription favoriteDescription,
+  ) async {
+    final id = favoriteDescription.id;
+    if (id == null) {
+      return const Left(
+        DefaultFailure('Only a saved favorite description can be removed'),
+      );
+    }
+    try {
+      await _favoriteDescriptionDataSource.deleteFavoriteDescription(id);
+      return const Right(null);
     } on Exception catch (e) {
       //TODO: handle specific Failures
       return Left(DefaultFailure(e.toString()));
