@@ -20,6 +20,9 @@ class PaymentRecord extends MonetaryRecord {
     return totalDebt + amount.value;
   }
 
+  @override
+  PaymentRecord withId(int id) => copyWith(id: id);
+
   PaymentRecord copyWith({
     int? id,
     bool removeId = false,

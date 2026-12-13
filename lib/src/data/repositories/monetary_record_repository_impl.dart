@@ -17,7 +17,7 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
   const MonetaryRecordRepositoryImpl({required this._monetaryRecordDataSource});
 
   @override
-  Future<Either<Failure, void>> addMonetaryRecordAndUpdateDebtor(
+  Future<Either<Failure, int>> addMonetaryRecordAndUpdateDebtor(
     MonetaryRecord monetaryRecord,
     Debtor recordDebtor,
   ) async {
@@ -30,11 +30,12 @@ class MonetaryRecordRepositoryImpl implements MonetaryRecordRepository {
         entity: monetaryRecord,
         debtorId: debtorId,
       );
-      await _monetaryRecordDataSource.insertMonetaryRecordAndUpdateDebtor(
-        monetaryRecordModel,
-        monetaryRecord.applyAmountToTotalDebt(Money.zero).cents,
-      );
-      return const Right(null);
+      final id = await _monetaryRecordDataSource
+          .insertMonetaryRecordAndUpdateDebtor(
+            monetaryRecordModel,
+            monetaryRecord.applyAmountToTotalDebt(Money.zero).cents,
+          );
+      return Right(id);
     } on Exception catch (e) {
       //TODO: handle specific Failures
       return Left(DefaultFailure(e.toString()));

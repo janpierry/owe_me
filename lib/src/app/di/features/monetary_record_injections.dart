@@ -35,6 +35,7 @@ void initMonetaryRecordInjections() {
         setup: setup,
         addMonetaryRecordAndUpdateDebtor: inj(),
         editMonetaryRecordAndUpdateDebtor: inj(),
+        removeMonetaryRecordAndUpdateDebtor: inj(),
         loadDebtorFavoriteDebts: inj(),
         loadDebtorFavoriteCredits: inj(),
         addFavoriteDescription: inj(),

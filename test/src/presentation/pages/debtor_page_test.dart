@@ -60,9 +60,10 @@ import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_am
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_type_buttons.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_month.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/person_balance_card.dart';
-import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_repeat_row.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
 
@@ -141,6 +142,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(Debtor.create(nickname: 'Fallback').asRight());
     registerFallbackValue(pixPayment);
+    registerFallbackValue(lunchDebt);
   });
 
   setUp(() {
@@ -191,8 +193,11 @@ void main() {
     ).thenAnswer((invocation) async {
       final record =
           invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      // A new record gets id 41; a deleted one put back keeps its own.
+      final saved = record.id == null ? record.withId(41) : record;
+      storedRecords = [...storedRecords, saved];
       storedDebtor = storedDebtor.withMonetaryRecordAdded(record).asRight();
-      return Right(storedDebtor);
+      return Right((record: saved, debtor: storedDebtor));
     });
 
     editMonetaryRecord = MockEditMonetaryRecordAndUpdateDebtor();
@@ -203,10 +208,15 @@ void main() {
         recordDebtor: any(named: 'recordDebtor'),
       ),
     ).thenAnswer((invocation) async {
+      final newRecord =
+          invocation.namedArguments[#newMonetaryRecord] as MonetaryRecord;
+      storedRecords = [
+        for (final stored in storedRecords)
+          stored.id == newRecord.id ? newRecord : stored,
+      ];
       storedDebtor = storedDebtor
           .withMonetaryRecordEdited(
-            newRecord:
-                invocation.namedArguments[#newMonetaryRecord] as MonetaryRecord,
+            newRecord: newRecord,
             oldRecord:
                 invocation.namedArguments[#oldMonetaryRecord] as MonetaryRecord,
           )
@@ -231,7 +241,10 @@ void main() {
     ).thenAnswer((invocation) async {
       final record =
           invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
-      storedRecords = [...storedRecords]..remove(record);
+      storedRecords = [
+        for (final stored in storedRecords)
+          if (stored.id != record.id) stored,
+      ];
       storedDebtor = Debtor.create(
         id: storedDebtor.id,
         nickname: storedDebtor.nickname,
@@ -250,13 +263,18 @@ void main() {
         ),
       )
       ..registerFactory<HomeDebtorsBloc>(
-        () => HomeDebtorsBloc(loadDebtors: loadDebtors),
+        () => HomeDebtorsBloc(
+          loadDebtors: loadDebtors,
+          removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
+        ),
       )
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
           loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
           loadDebtorRecurringOweRecords: loadRecurrences,
+          addMonetaryRecordAndUpdateDebtor: addMonetaryRecord,
+          editMonetaryRecordAndUpdateDebtor: editMonetaryRecord,
           removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
         ),
       )
@@ -294,6 +312,7 @@ void main() {
           setup: setup,
           addMonetaryRecordAndUpdateDebtor: addMonetaryRecord,
           editMonetaryRecordAndUpdateDebtor: editMonetaryRecord,
+          removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
           loadDebtorFavoriteDebts: loadFavoriteDebts,
           loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
           addFavoriteDescription: MockAddFavoriteDescription(),
@@ -334,6 +353,13 @@ void main() {
 
   String currency(int cents) =>
       MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+  /// The review's main button: "Salvar alterações" when editing, or
+  /// "Anotar".
+  Finder saveButton() => find.descendant(
+    of: find.byType(RecordFlowFooter),
+    matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+  );
 
   /// The amount on Ana's balance card.
   Finder balance(int cents) => find.descendant(
@@ -458,7 +484,8 @@ void main() {
 
         expect(find.byType(RecordReviewStepPage), findsOneWidget);
         expect(find.text('Editar anotação'), findsOneWidget);
-        expect(find.text('Salvar'), findsOneWidget);
+        expect(find.text('Salvar alterações'), findsOneWidget);
+        expect(find.text('Excluir'), findsOneWidget);
         final valueRow = find.byType(RecordReviewValueRow);
         expect(
           find.descendant(of: valueRow, matching: find.text('Me deve')),
@@ -478,7 +505,7 @@ void main() {
 
         await tester.tap(find.text('Ontem'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar'));
+        await tester.tap(saveButton());
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -537,7 +564,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(find.text('Salvar'));
+        await tester.tap(saveButton());
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -600,8 +627,8 @@ void main() {
 
     testWidgets(
       'tapping the row opens step 3 in edit mode, with its method and date; '
-      'the amount changes in step 1, the method on the review, and "Salvar" '
-      'saves them back on the page',
+      'the amount changes in step 1, the method on the review, and "Salvar '
+      'alterações" saves them back on the page',
       (tester) async {
         await openAnasPage(tester);
 
@@ -609,7 +636,7 @@ void main() {
 
         expect(find.byType(RecordReviewStepPage), findsOneWidget);
         expect(find.text('Editar anotação'), findsOneWidget);
-        expect(find.text('Salvar'), findsOneWidget);
+        expect(find.text('Salvar alterações'), findsOneWidget);
         final valueRow = find.byType(RecordReviewValueRow);
         expect(
           find.descendant(of: valueRow, matching: find.text('Me pagou')),
@@ -669,7 +696,7 @@ void main() {
 
         await tester.tap(find.text('Dinheiro'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar'));
+        await tester.tap(saveButton());
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -881,96 +908,28 @@ void main() {
       expect(find.byIcon(Icons.more_vert), findsNothing);
     });
 
-    // Each glyph of the test font is 1 em wide, so the legacy remove
-    // dialog's buttons overflow their row by a few pixels; with real fonts
-    // they fit. Shrink the text so layout errors don't drown out the tests.
-    void shrinkText(WidgetTester tester) {
-      tester.platformDispatcher.textScaleFactorTestValue = 0.75;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    }
-
     testWidgets(
-      'long-pressing a record asks before removing it, and confirming '
-      'removes it',
+      'long-pressing a record no longer asks to remove it: deleting is '
+      '"Excluir" in its edit, with "Desfazer"',
       (tester) async {
-        shrinkText(tester);
-        final cinema = debt('Cinema', thisMonth);
-        storedRecords = [cinema];
+        storedRecords = [debt('Cinema', thisMonth)];
         await openAnasPage(tester);
 
         await tester.longPress(find.text('Cinema'));
         await tester.pumpAndSettle();
-        expect(
-          find.byType(RemoveDebtorMonetaryRecordConfirmationDialog),
-          findsOneWidget,
-        );
-        expect(find.text('Excluir esta anotação?'), findsOneWidget);
-        expect(
-          find.text(
-            'Ela sai do histórico e o saldo é recalculado. Não dá para '
-            'desfazer.',
-          ),
-          findsOneWidget,
-        );
 
-        await tester.tap(find.text('Excluir'));
-        await tester.pumpAndSettle();
-
-        verify(
+        // Held like a tap, it opens the edit, as a tap does.
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('Excluir esta anotação?'), findsNothing);
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        verifyNever(
           () => removeMonetaryRecord(
-            monetaryRecord: cinema,
+            monetaryRecord: any(named: 'monetaryRecord'),
             recordDebtor: any(named: 'recordDebtor'),
           ),
-        ).called(1);
-        expect(find.text('Anotação excluída'), findsOneWidget);
-        expect(find.byType(DebtorPage), findsOneWidget);
-        expect(find.text('Cinema'), findsNothing);
-        expect(find.text('Nada anotado com Ana'), findsOneWidget);
+        );
       },
     );
-
-    testWidgets('a removal that fails says so in Portuguese', (tester) async {
-      shrinkText(tester);
-      storedRecords = [debt('Cinema', thisMonth)];
-      when(
-        () => removeMonetaryRecord(
-          monetaryRecord: any(named: 'monetaryRecord'),
-          recordDebtor: any(named: 'recordDebtor'),
-        ),
-      ).thenAnswer((_) async => const Left(DefaultFailure()));
-      await openAnasPage(tester);
-
-      await tester.longPress(find.text('Cinema'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Excluir'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Não foi possível excluir a anotação. Tente de novo.'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Unexpected'), findsNothing);
-      expect(find.text('Cinema'), findsOneWidget);
-    });
-
-    testWidgets('cancelling the removal keeps the record', (tester) async {
-      shrinkText(tester);
-      storedRecords = [debt('Cinema', thisMonth)];
-      await openAnasPage(tester);
-
-      await tester.longPress(find.text('Cinema'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-
-      verifyNever(
-        () => removeMonetaryRecord(
-          monetaryRecord: any(named: 'monetaryRecord'),
-          recordDebtor: any(named: 'recordDebtor'),
-        ),
-      );
-      expect(find.text('Cinema'), findsOneWidget);
-    });
 
     testWidgets('scrolled to the end, the last row clears "Anotar"', (
       tester,
@@ -1043,6 +1002,301 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(HomePage), findsOneWidget);
         expect(homeBalance(4200), findsWidgets);
+      },
+    );
+  });
+
+  group('Deleting a record, with "Desfazer" (RegistroExcluido)', () {
+    final now = DateTime.now();
+    // Day 1 and 2 of this month, so they are never after today and both
+    // count in this month's subtotal.
+    final cinema = OweRecord.create(
+      id: 21,
+      amount: RecordAmount.create(const Money(cents: 4500)).asRight(),
+      description: 'Cinema',
+      date: DateTime(now.year, now.month, 2, 20, 15),
+      oweType: OweType.debt,
+    ).asRight();
+    final lunch = OweRecord.create(
+      id: 22,
+      amount: RecordAmount.create(const Money(cents: 2500)).asRight(),
+      description: 'Almoço',
+      date: DateTime(now.year, now.month, 1),
+      oweType: OweType.debt,
+    ).asRight();
+
+    setUp(() {
+      storedRecords = [cinema, lunch];
+      // R\$ 45,00 + R\$ 25,00, and R\$ 10,00 before them.
+      storedDebtor = storedDebtor
+          .copyWith(totalDebt: const Money(cents: 8000))
+          .asRight();
+    });
+
+    /// What this month's header says was noted in it.
+    Finder notedThisMonth(int cents) => find.descendant(
+      of: find.byType(HistoryMonthHeader),
+      matching: find.text('+${currency(cents)}', findRichText: true),
+    );
+
+    Future<void> deleteCinema(WidgetTester tester) async {
+      await openAnasPage(tester);
+      await openRecord(tester, 'Cinema');
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      '"Excluir" in the edit deletes at once, with no dialog, and returns to '
+      'the page with the balance and the month\'s subtotal without it',
+      (tester) async {
+        await openAnasPage(tester);
+        expect(balance(8000), findsOneWidget);
+        expect(notedThisMonth(7000), findsOneWidget);
+        await openRecord(tester, 'Cinema');
+
+        await tester.tap(find.text('Excluir'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(RecordReviewStepPage), findsNothing);
+        expect(find.byType(DebtorPage), findsOneWidget);
+        verify(
+          () => removeMonetaryRecord(
+            monetaryRecord: cinema,
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        ).called(1);
+        expect(
+          find.text('Anotação excluída: Cinema, ${currency(4500)}'),
+          findsOneWidget,
+        );
+        expect(find.text('Desfazer'), findsOneWidget);
+        expect(find.text('Cinema'), findsNothing);
+        expect(balance(3500), findsOneWidget);
+        expect(notedThisMonth(2500), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '"Desfazer" puts the same record back, id and date included, with the '
+      'balance and subtotal it had',
+      (tester) async {
+        await deleteCinema(tester);
+
+        await tester.tap(find.text('Desfazer'));
+        await tester.pumpAndSettle();
+
+        final restored =
+            verify(
+                  () => addMonetaryRecord(
+                    monetaryRecord: captureAny(named: 'monetaryRecord'),
+                    recordDebtor: any(named: 'recordDebtor'),
+                  ),
+                ).captured.single
+                as OweRecord;
+        expect(restored, cinema);
+        expect(restored.id, 21);
+        expect(restored.date, cinema.date);
+        expect(find.text('Cinema'), findsOneWidget);
+        expect(balance(8000), findsOneWidget);
+        expect(notedThisMonth(7000), findsOneWidget);
+        expect(storedDebtor.totalDebt, const Money(cents: 8000));
+      },
+    );
+
+    testWidgets('Home shows the balance after the delete, and after its '
+        'undo', (tester) async {
+      await deleteCinema(tester);
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(homeBalance(8000), findsWidgets);
+    });
+
+    testWidgets(
+      'leaving the page takes the snackbar away, so "Desfazer" never runs '
+      'where it can\'t refresh, and Home shows the balance without the '
+      'record',
+      (tester) async {
+        await deleteCinema(tester);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomePage), findsOneWidget);
+        expect(find.text('Desfazer'), findsNothing);
+        expect(homeBalance(3500), findsWidgets);
+      },
+    );
+
+    testWidgets('a payment is confirmed as "pagamento de"', (tester) async {
+      storedRecords = [pixPayment];
+      await openAnasPage(tester);
+      await openRecord(tester, 'Me pagou');
+
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Anotação excluída: pagamento de ${currency(1000)}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an undo that fails says so, and the page stays without the '
+        'record', (tester) async {
+      when(
+        () => addMonetaryRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => const Left(DefaultFailure()));
+      await deleteCinema(tester);
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Não foi possível desfazer.'), findsOneWidget);
+      expect(find.text('Cinema'), findsNothing);
+      expect(balance(3500), findsOneWidget);
+    });
+  });
+
+  group('"Desfazer" after saving, on the page', () {
+    setUp(() {
+      storedRecords = [lunchDebt];
+      storedDebtor = storedDebtor
+          .copyWith(totalDebt: const Money(cents: 3500))
+          .asRight();
+    });
+
+    testWidgets(
+      'after a new record, deletes it, and the balance and history go back',
+      (tester) async {
+        await openAnasPage(tester);
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(RecordAmountField),
+            matching: find.byType(TextField),
+          ),
+          '3200',
+        );
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+        expect(balance(6700), findsOneWidget);
+        expect(
+          find.text('Anotado: ${currency(3200)} para Ana'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Desfazer'));
+        await tester.pumpAndSettle();
+
+        final deleted =
+            verify(
+                  () => removeMonetaryRecord(
+                    monetaryRecord: captureAny(named: 'monetaryRecord'),
+                    recordDebtor: any(named: 'recordDebtor'),
+                  ),
+                ).captured.single
+                as OweRecord;
+        expect(deleted.id, 41);
+        expect(deleted.amount.value, const Money(cents: 3200));
+        expect(balance(3500), findsOneWidget);
+        expect(storedRecords, [lunchDebt]);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(homeBalance(3500), findsWidgets);
+      },
+    );
+
+    testWidgets('after an edit, saves the previous version back', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+      await openRecord(tester, 'Almoço');
+      await tester.tap(find.text('Ontem'));
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+      final edited = storedRecords.single;
+      expect(edited, isNot(lunchDebt));
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => editMonetaryRecord(
+          newMonetaryRecord: lunchDebt,
+          oldMonetaryRecord: edited,
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).called(1);
+      expect(storedRecords, [lunchDebt]);
+      expect(balance(3500), findsOneWidget);
+    });
+
+    testWidgets(
+      'a new record that repeats is confirmed without "Desfazer": taking it '
+      'back would end the recurrence and delete what it made',
+      (tester) async {
+        when(
+          () => addRecurrence(
+            firstRecord: any(named: 'firstRecord'),
+            recordDebtor: any(named: 'recordDebtor'),
+            occurrences: any(named: 'occurrences'),
+            today: any(named: 'today'),
+          ),
+        ).thenAnswer((invocation) async {
+          final first = invocation.namedArguments[#firstRecord] as OweRecord;
+          storedDebtor = storedDebtor.withMonetaryRecordAdded(first).asRight();
+          return Right(storedDebtor);
+        });
+        await openAnasPage(tester);
+        await tester.tap(find.text('Anotar'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(RecordAmountField),
+            matching: find.byType(TextField),
+          ),
+          '1800',
+        );
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byType(RecordReviewRepeatRow));
+        await tester.tap(find.byType(RecordReviewRepeatRow));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Todo mês, sem data para acabar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pronto'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(saveButton());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DebtorPage), findsOneWidget);
+        expect(
+          find.text('Anotado: ${currency(1800)} para Ana'),
+          findsOneWidget,
+        );
+        expect(find.text('Desfazer'), findsNothing);
+        // R\$ 35,00 + R\$ 18,00.
+        expect(balance(5300), findsOneWidget);
       },
     );
   });

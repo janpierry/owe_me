@@ -10,6 +10,8 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
@@ -40,6 +42,12 @@ MockLoadDebtorRecurringOweRecords loadNoRecurrences() {
   when(() => load(any())).thenAnswer((_) async => const Right([]));
   return load;
 }
+
+class MockAddMonetaryRecordAndUpdateDebtor extends Mock
+    implements AddMonetaryRecordAndUpdateDebtor {}
+
+class MockEditMonetaryRecordAndUpdateDebtor extends Mock
+    implements EditMonetaryRecordAndUpdateDebtor {}
 
 void main() {
   final getIt = GetIt.instance;
@@ -87,6 +95,10 @@ void main() {
           loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
           loadDebtorRecurringOweRecords: loadNoRecurrences(),
+          addMonetaryRecordAndUpdateDebtor:
+              MockAddMonetaryRecordAndUpdateDebtor(),
+          editMonetaryRecordAndUpdateDebtor:
+              MockEditMonetaryRecordAndUpdateDebtor(),
           removeMonetaryRecordAndUpdateDebtor:
               MockRemoveMonetaryRecordAndUpdateDebtor(),
         ),

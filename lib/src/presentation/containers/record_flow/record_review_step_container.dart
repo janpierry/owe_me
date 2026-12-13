@@ -6,15 +6,15 @@ import 'package:owe_me/src/presentation/models/record_flow/record_review_step_se
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 
 /// Provides the third step's bloc, built from [setup]. Open it through
-/// `RecordFlow`, which also says where the step leads once saved.
+/// `RecordFlow`, which also says where the step leads once saved or deleted.
 class RecordReviewStepContainer extends StatelessWidget {
   final RecordReviewStepSetup setup;
-  final RecordReviewStepSaved onSaved;
+  final RecordReviewStepDone onDone;
 
   const RecordReviewStepContainer({
     super.key,
     required this.setup,
-    required this.onSaved,
+    required this.onDone,
   });
 
   @override
@@ -23,7 +23,7 @@ class RecordReviewStepContainer extends StatelessWidget {
       create: (_) =>
           GetIt.instance<RecordReviewStepBloc>(param1: setup)
             ..add(const RecordReviewStepOpened()),
-      child: RecordReviewStepPage(onSaved: onSaved),
+      child: RecordReviewStepPage(onDone: onDone),
     );
   }
 }

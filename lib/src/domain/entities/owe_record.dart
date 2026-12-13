@@ -68,6 +68,19 @@ class OweRecord extends MonetaryRecord {
     };
   }
 
+  @override
+  OweRecord withId(int id) {
+    return OweRecord._(
+      id: id,
+      amount: amount,
+      date: date,
+      description: description,
+      oweType: oweType,
+      recurrenceId: recurrenceId,
+      recurrencePeriod: recurrencePeriod,
+    );
+  }
+
   // copyWith re-validates through [create] so no mutation can produce a broken
   // entity (the always-valid invariant). Returns Either accordingly. The
   // recurrence link is kept: editing a record never changes where it came from.

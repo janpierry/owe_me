@@ -26,3 +26,7 @@ final class HomeDebtorsLoaded extends HomeDebtorsState {
 }
 
 final class HomeDebtorsError extends HomeDebtorsState {}
+
+/// "Desfazer" could not delete the record just saved. Home says so, and the
+/// bloc goes back to the state it was in.
+final class HomeRecordUndoFailed extends HomeDebtorsState {}

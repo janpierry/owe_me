@@ -15,11 +15,15 @@ class HomePeopleSection extends StatelessWidget {
   final VoidCallback onAddPerson;
   final ValueChanged<Debtor> onPersonTap;
 
+  /// The person whose row is tinted, if any: see [HomePersonRow.highlighted].
+  final int? highlightedPersonId;
+
   const HomePeopleSection({
     super.key,
     required this.people,
     required this.onAddPerson,
     required this.onPersonTap,
+    this.highlightedPersonId,
   });
 
   @override
@@ -82,8 +86,13 @@ class HomePeopleSection extends StatelessWidget {
                 for (final (index, person) in people.indexed) ...[
                   if (index > 0) Divider(indent: HomePersonRow.dividerIndent),
                   HomePersonRow(
+                    // A row keeps its tint when the list reorders.
+                    key: ValueKey(person.id),
                     person: person,
                     onTap: () => onPersonTap(person),
+                    highlighted:
+                        highlightedPersonId != null &&
+                        person.id == highlightedPersonId,
                   ),
                 ],
               ],

@@ -17,6 +17,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
@@ -40,6 +41,7 @@ import 'package:owe_me/src/presentation/pages/record_flow/record_description_ste
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/description_step/record_description_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 
 class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
@@ -68,6 +70,9 @@ class MockEditMonetaryRecordAndUpdateDebtor extends Mock
 
 class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 
+class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
+    implements RemoveMonetaryRecordAndUpdateDebtor {}
+
 class FakeDebtor extends Fake implements Debtor {}
 
 void main() {
@@ -87,6 +92,7 @@ void main() {
 
   late MockAddMonetaryRecordAndUpdateDebtor addRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editRecord;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
 
   /// What the flow completed with, once it closed.
   late List<RecordFlowResult?> results;
@@ -105,15 +111,16 @@ void main() {
         monetaryRecord: any(named: 'monetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer(
-      (invocation) async => Right(
-        (invocation.namedArguments[#recordDebtor] as Debtor)
-            .withMonetaryRecordAdded(
-              invocation.namedArguments[#monetaryRecord] as MonetaryRecord,
-            )
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      return Right((
+        record: record.withId(41),
+        debtor: (invocation.namedArguments[#recordDebtor] as Debtor)
+            .withMonetaryRecordAdded(record)
             .asRight(),
-      ),
-    );
+      ));
+    });
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
     when(
       () => editRecord(
@@ -124,6 +131,22 @@ void main() {
     ).thenAnswer(
       (invocation) async =>
           Right(invocation.namedArguments[#recordDebtor] as Debtor),
+    );
+
+    removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
+    when(
+      () => removeRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer(
+      (invocation) async => Right(
+        (invocation.namedArguments[#recordDebtor] as Debtor)
+            .withMonetaryRecordRemoved(
+              invocation.namedArguments[#monetaryRecord] as MonetaryRecord,
+            )
+            .asRight(),
+      ),
     );
 
     final loadDebtors = MockLoadDebtors();
@@ -161,6 +184,7 @@ void main() {
           setup: setup,
           addMonetaryRecordAndUpdateDebtor: addRecord,
           editMonetaryRecordAndUpdateDebtor: editRecord,
+          removeMonetaryRecordAndUpdateDebtor: removeRecord,
           loadDebtorFavoriteDebts: loadFavoriteDebts,
           loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
           addFavoriteDescription: MockAddFavoriteDescription(),
@@ -226,6 +250,18 @@ void main() {
 
   Future<void> tapContinue(WidgetTester tester) async {
     await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+  }
+
+  /// The review's main button: "Anotar", or "Salvar alterações" when
+  /// editing.
+  Future<void> tapSave(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RecordFlowFooter),
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -349,8 +385,8 @@ void main() {
     }
 
     testWidgets(
-      '"Anotar" closes every step, back to where the flow started, with the '
-      'confirmation (HomeConfirmado), and hands back what was saved',
+      '"Anotar" closes every step, back to where the flow started, and hands '
+      'back what was saved, with its id and confirmation (HomeConfirmado)',
       (tester) async {
         await openFrom(
           tester,
@@ -366,16 +402,19 @@ void main() {
         expect(find.byType(RecordReviewStepPage), findsNothing);
         expect(find.byType(RecordDescriptionStepPage), findsNothing);
         expect(find.byType(RecordValueStepPage), findsNothing);
-        expect(
-          find.text('Anotado: Almoço, ${currency(3200)} para Ana'),
-          findsOneWidget,
-        );
         final result = results.single!;
+        expect(result, isA<RecordAdded>());
+        expect(
+          result.confirmation,
+          'Anotado: Almoço, ${currency(3200)} para Ana',
+        );
         expect(result.debtor.totalDebt, const Money(cents: 3200));
-        expect(result.wasEdited, isFalse);
         final record = result.record as OweRecord;
+        expect(record.id, 41);
         expect(record.description, 'Almoço');
         expect(record.amount.value, const Money(cents: 3200));
+        // The screen that opened the flow confirms it, with "Desfazer".
+        expect(find.byType(SnackBar), findsNothing);
       },
     );
 
@@ -391,7 +430,10 @@ void main() {
       await tester.tap(find.text('Anotar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Anotado: ${currency(3200)} para Ana'), findsOneWidget);
+      expect(
+        results.single!.confirmation,
+        'Anotado: ${currency(3200)} para Ana',
+      );
     });
 
     testWidgets(
@@ -413,8 +455,8 @@ void main() {
 
         expect(find.text('Abrir'), findsOneWidget);
         expect(
-          find.text('Anotado: Almoço, ${currency(5000)} para Ana'),
-          findsOneWidget,
+          results.single!.confirmation,
+          'Anotado: Almoço, ${currency(5000)} para Ana',
         );
         expect(results.single!.debtor.totalDebt, const Money(cents: 5000));
       },
@@ -456,11 +498,11 @@ void main() {
         expect(find.text('Abrir'), findsOneWidget);
         expect(find.byType(RecordReviewStepPage), findsNothing);
         expect(find.byType(RecordValueStepPage), findsNothing);
-        expect(
-          find.text('Anotado: pagamento de ${currency(3200)} de Ana'),
-          findsOneWidget,
-        );
         final result = results.single!;
+        expect(
+          result.confirmation,
+          'Anotado: pagamento de ${currency(3200)} de Ana',
+        );
         final record = result.record as PaymentRecord;
         expect(record.amount.value, const Money(cents: 3200));
         // The last method used (#45).
@@ -480,8 +522,8 @@ void main() {
     );
 
     testWidgets(
-      'opens a debt on the review to edit it, and "Salvar" returns with the '
-      'edit',
+      'opens a debt on the review to edit it, and "Salvar alterações" '
+      'returns with the edit',
       (tester) async {
         await openFrom(
           tester,
@@ -496,18 +538,18 @@ void main() {
         expect(review.setup.recordToEdit, lunch);
         expect((review.setup.draft as OweRecordDraft).description, 'Cinema');
 
-        await tester.tap(find.text('Salvar'));
-        await tester.pumpAndSettle();
+        await tapSave(tester);
 
         expect(find.text('Abrir'), findsOneWidget);
         expect(
-          find.text(
-            'Anotação salva: Cinema, '
-            '${MoneyFormatter.toStringCurrency(const Money(cents: 4500))}',
-          ),
-          findsOneWidget,
+          results.single!.confirmation,
+          'Anotação salva: Cinema, '
+          '${MoneyFormatter.toStringCurrency(const Money(cents: 4500))}',
         );
-        expect(results.single!.wasEdited, isTrue);
+        expect(
+          results.single,
+          RecordEdited(record: lunch, previous: lunch, debtor: ana),
+        );
         verify(
           () => editRecord(
             newMonetaryRecord: lunch,
@@ -515,6 +557,39 @@ void main() {
             recordDebtor: ana,
           ),
         ).called(1);
+      },
+    );
+
+    testWidgets(
+      '"Excluir" closes the edit and returns with the deleted record and the '
+      'new balance (RegistroExcluido)',
+      (tester) async {
+        final anaWithCinema = ana
+            .copyWith(totalDebt: const Money(cents: 9500))
+            .asRight();
+        await openFrom(
+          tester,
+          (context) => RecordFlow.editRecord(
+            context,
+            record: lunch,
+            debtor: anaWithCinema,
+          ),
+        );
+
+        await tester.tap(find.text('Excluir'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir'), findsOneWidget);
+        expect(find.byType(RecordReviewStepPage), findsNothing);
+        final result = results.single!;
+        expect(result, isA<RecordDeleted>());
+        expect(result.record, lunch);
+        expect(result.debtor.totalDebt, const Money(cents: 5000));
+        expect(
+          result.confirmation,
+          'Anotação excluída: Cinema, '
+          '${MoneyFormatter.toStringCurrency(const Money(cents: 4500))}',
+        );
       },
     );
 
@@ -547,51 +622,43 @@ void main() {
       },
     );
 
-    testWidgets(
-      'opens a payment on its review, with its method, and "Salvar" returns '
-      'with the edit',
-      (tester) async {
-        await openFrom(
-          tester,
-          (context) =>
-              RecordFlow.editRecord(context, record: payment, debtor: ana),
-        );
+    testWidgets('opens a payment on its review, with its method, and "Salvar '
+        'alterações" returns with the edit', (tester) async {
+      await openFrom(
+        tester,
+        (context) =>
+            RecordFlow.editRecord(context, record: payment, debtor: ana),
+      );
 
-        expect(find.text('Editar anotação'), findsOneWidget);
-        expect(find.text('Como'), findsOneWidget);
-        final review = tester.widget<RecordReviewStepContainer>(
-          find.byType(RecordReviewStepContainer),
-        );
-        expect(review.setup.recordToEdit, payment);
-        expect(
-          (review.setup.draft as PaymentRecordDraft).paymentMethod,
-          PaymentMethod.cash,
-        );
+      expect(find.text('Editar anotação'), findsOneWidget);
+      expect(find.text('Como'), findsOneWidget);
+      final review = tester.widget<RecordReviewStepContainer>(
+        find.byType(RecordReviewStepContainer),
+      );
+      expect(review.setup.recordToEdit, payment);
+      expect(
+        (review.setup.draft as PaymentRecordDraft).paymentMethod,
+        PaymentMethod.cash,
+      );
 
-        await tester.tap(find.text('Pix'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar'));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text('Pix'));
+      await tester.pumpAndSettle();
+      await tapSave(tester);
 
-        expect(find.text('Abrir'), findsOneWidget);
-        expect(
-          find.text(
-            'Anotação salva: pagamento de '
-            '${MoneyFormatter.toStringCurrency(const Money(cents: 9500))}',
-          ),
-          findsOneWidget,
-        );
-        verify(
-          () => editRecord(
-            newMonetaryRecord: payment.copyWith(
-              paymentMethod: PaymentMethod.pix,
-            ),
-            oldMonetaryRecord: payment,
-            recordDebtor: ana,
-          ),
-        ).called(1);
-      },
-    );
+      expect(find.text('Abrir'), findsOneWidget);
+      expect(
+        results.single!.confirmation,
+        'Anotação salva: pagamento de '
+        '${MoneyFormatter.toStringCurrency(const Money(cents: 9500))}',
+      );
+      verify(
+        () => editRecord(
+          newMonetaryRecord: payment.copyWith(paymentMethod: PaymentMethod.pix),
+          oldMonetaryRecord: payment,
+          recordDebtor: ana,
+        ),
+      ).called(1);
+    });
 
     testWidgets(
       'a payment\'s value row opens the first step on "Me pagou", with the '

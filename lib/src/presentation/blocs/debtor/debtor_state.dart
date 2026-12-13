@@ -89,29 +89,17 @@ final class DebtorMonetaryRecordHistoryError
   List<Object> get props => [message];
 }
 
-abstract class DebtorRemoveMonetaryRecordState extends DebtorState {
-  const DebtorRemoveMonetaryRecordState();
+/// Undoing what the record flow did from the page. Once undone, the page
+/// loads again as [DebtorPageState]s and [DebtorMonetaryRecordHistoryState]s.
+abstract class DebtorRecordUndoState extends DebtorState {
+  const DebtorRecordUndoState();
 }
 
-final class DebtorRemoveMonetaryRecordInProgress
-    extends DebtorRemoveMonetaryRecordState {}
-
-final class DebtorRemoveMonetaryRecordSuccess
-    extends DebtorRemoveMonetaryRecordState {
-  final Debtor updatedDebtor;
-
-  const DebtorRemoveMonetaryRecordSuccess({required this.updatedDebtor});
-
-  @override
-  List<Object> get props => [updatedDebtor];
+final class DebtorRecordUndoInProgress extends DebtorRecordUndoState {
+  const DebtorRecordUndoInProgress();
 }
 
-final class DebtorRemoveMonetaryRecordError
-    extends DebtorRemoveMonetaryRecordState {
-  final String message;
-
-  const DebtorRemoveMonetaryRecordError({required this.message});
-
-  @override
-  List<Object> get props => [message];
+/// The undo could not be saved: the page says so, and stays as it was.
+final class DebtorRecordUndoFailure extends DebtorRecordUndoState {
+  const DebtorRecordUndoFailure();
 }

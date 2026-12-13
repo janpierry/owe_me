@@ -26,6 +26,10 @@ sealed class MonetaryRecord extends Equatable {
 
   Money revertAmountFromTotalDebt(Money totalDebt);
 
+  /// This record under [id]: a new record once the repository has saved it.
+  /// No validated field changes, so unlike `copyWith` it can't fail.
+  MonetaryRecord withId(int id);
+
   @override
   List<Object?> get props => [id, amount, date];
 }

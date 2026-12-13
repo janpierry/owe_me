@@ -13,6 +13,7 @@ import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 
 class MockMonetaryRecordDataSource extends Mock
     implements MonetaryRecordDataSource {}
@@ -76,11 +77,77 @@ void main() {
       monetaryRecordDataSource: dataSource,
     );
     when(() => dataSource.insertMonetaryRecordAndUpdateDebtor(any(), any()))
-        .thenAnswer((_) async {});
+        .thenAnswer((_) async => 41);
     when(() => dataSource.updateMonetaryRecordAndUpdateDebtor(any(), any()))
         .thenAnswer((_) async {});
     when(() => dataSource.deleteMonetaryRecordAndUpdateDebtor(any(), any()))
         .thenAnswer((_) async {});
+  });
+
+  group('addMonetaryRecordAndUpdateDebtor', () {
+    // A recurrence's record that was deleted, being put back as it was.
+    final streaming = OweRecord.create(
+      id: 12,
+      amount: RecordAmount.create(const Money(cents: 1800)).asRight(),
+      description: 'Streaming',
+      date: DateTime(2026, 12, 10),
+      oweType: OweType.debt,
+      recurrenceId: 7,
+      recurrencePeriod: YearMonth(2026, 12),
+    ).asRight();
+
+    test('hands back the id the record was saved under', () async {
+      when(() => dataSource.insertMonetaryRecordAndUpdateDebtor(any(), any()))
+          .thenAnswer((_) async => 12);
+
+      final result = await repository.addMonetaryRecordAndUpdateDebtor(
+        streaming,
+        ana,
+      );
+
+      expect(result.asRight(), 12);
+      verify(
+        () => dataSource.insertMonetaryRecordAndUpdateDebtor(
+          const OweRecordModel(
+            id: 12,
+            debtorId: 3,
+            amountInCents: 1800,
+            description: 'Streaming',
+            date: '2026-12-10T00:00:00.000',
+            oweType: 'debt',
+            recurrenceId: 7,
+            recurrencePeriod: '2026-12',
+          ),
+          1800,
+        ),
+      ).called(1);
+    });
+
+    test('refuses a person without an id', () async {
+      final unsaved = Debtor.create(nickname: 'Ana').asRight();
+
+      final result = await repository.addMonetaryRecordAndUpdateDebtor(
+        streaming,
+        unsaved,
+      );
+
+      expect(result.asLeft(), isA<DebtorIdNotFoundFailure>());
+      verifyNever(
+        () => dataSource.insertMonetaryRecordAndUpdateDebtor(any(), any()),
+      );
+    });
+
+    test('reports a failed insert', () async {
+      when(() => dataSource.insertMonetaryRecordAndUpdateDebtor(any(), any()))
+          .thenThrow(Exception('UNIQUE constraint failed'));
+
+      final result = await repository.addMonetaryRecordAndUpdateDebtor(
+        streaming,
+        ana,
+      );
+
+      expect(result.asLeft(), isA<DefaultFailure>());
+    });
   });
 
   group('loadLastPaymentMethod', () {
@@ -139,7 +206,7 @@ void main() {
         ana,
       );
 
-      expect(result, const Right(null));
+      expect(result, const Right(41));
       expect(insertedDelta(), 1500);
     });
 

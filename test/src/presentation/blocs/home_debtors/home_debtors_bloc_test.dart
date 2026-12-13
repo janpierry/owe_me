@@ -4,12 +4,20 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/models/home_summary.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
+    implements RemoveMonetaryRecordAndUpdateDebtor {}
 
 void main() {
   Debtor person(int id, String nickname, {int cents = 0}) => Debtor.create(
@@ -22,12 +30,17 @@ void main() {
   final julia = person(2, 'Júlia');
 
   late MockLoadDebtors loadDebtors;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
   late HomeDebtorsBloc bloc;
 
   setUp(() {
     loadDebtors = MockLoadDebtors();
+    removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
-    bloc = HomeDebtorsBloc(loadDebtors: loadDebtors);
+    bloc = HomeDebtorsBloc(
+      loadDebtors: loadDebtors,
+      removeMonetaryRecordAndUpdateDebtor: removeRecord,
+    );
   });
 
   tearDown(() => bloc.close());
@@ -264,5 +277,73 @@ void main() {
       expect(after.debtors, [marcos, julia]);
       expect(after.summary, before.summary);
     });
+  });
+
+  group('HomeRecordSaveUndoRequested', () {
+    // Almoço, R\$ 32,00, just saved from Home for Ana: her balance went from
+    // R\$ 95,00 to R\$ 127,00.
+    final lunch = OweRecord.create(
+      id: 41,
+      amount: RecordAmount.create(const Money(cents: 3200)).asRight(),
+      description: 'Almoço',
+      date: DateTime(2026, 12, 13),
+      oweType: OweType.debt,
+    ).asRight();
+    final anaAfterSave = person(1, 'Ana', cents: 12700);
+    final anaBeforeSave = person(1, 'Ana', cents: 9500);
+    final saved = RecordAdded(record: lunch, debtor: anaAfterSave);
+
+    setUpAll(() {
+      registerFallbackValue(lunch);
+      registerFallbackValue(ana);
+    });
+
+    test(
+      '"Desfazer" deletes the record just saved and lists the people with the '
+      'balance from before',
+      () async {
+        when(
+          () => removeRecord(
+            monetaryRecord: any(named: 'monetaryRecord'),
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        ).thenAnswer((_) async => Right(anaBeforeSave));
+        await load([anaAfterSave, julia]);
+        when(() => loadDebtors())
+            .thenAnswer((_) async => Right([anaBeforeSave, julia]));
+
+        bloc.add(HomeRecordSaveUndoRequested(saved: saved));
+        await pumpEventQueue();
+
+        verify(
+          () => removeRecord(monetaryRecord: lunch, recordDebtor: anaAfterSave),
+        ).called(1);
+        final state = bloc.state as HomeDebtorsLoaded;
+        expect(state.debtors, [anaBeforeSave, julia]);
+        expect(state.summary.owedToMe, const Money(cents: 9500));
+      },
+    );
+
+    test(
+      'When deleting fails, it says so once and the list stays as it was',
+      () async {
+        when(
+          () => removeRecord(
+            monetaryRecord: any(named: 'monetaryRecord'),
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        ).thenAnswer((_) async => const Left(DefaultFailure()));
+        final before = await load([anaAfterSave, julia]);
+
+        final states = expectLater(
+          bloc.stream,
+          emitsInOrder([HomeRecordUndoFailed(), before]),
+        );
+        bloc.add(HomeRecordSaveUndoRequested(saved: saved));
+
+        await states;
+        verify(() => loadDebtors()).called(1);
+      },
+    );
   });
 }

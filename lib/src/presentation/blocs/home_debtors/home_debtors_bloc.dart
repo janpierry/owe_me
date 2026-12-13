@@ -1,26 +1,38 @@
 import 'dart:async';
 
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/presentation/models/enums/balance_standing.dart';
 import 'package:owe_me/src/presentation/models/home_summary.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
 
 part 'home_debtors_event.dart';
 part 'home_debtors_state.dart';
 
 class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
   final LoadDebtors _loadDebtorsUseCase;
+  final RemoveMonetaryRecordAndUpdateDebtor
+  _removeMonetaryRecordAndUpdateDebtorUseCase;
 
   /// The people in the database's order (insertion order).
   List<Debtor> _debtors = [];
 
-  HomeDebtorsBloc({required LoadDebtors loadDebtors})
-    : _loadDebtorsUseCase = loadDebtors,
-      super(HomeDebtorsInitial()) {
+  HomeDebtorsBloc({
+    required LoadDebtors loadDebtors,
+    required RemoveMonetaryRecordAndUpdateDebtor
+    removeMonetaryRecordAndUpdateDebtor,
+  }) : _loadDebtorsUseCase = loadDebtors,
+       _removeMonetaryRecordAndUpdateDebtorUseCase =
+           removeMonetaryRecordAndUpdateDebtor,
+       super(HomeDebtorsInitial()) {
     on<HomeLoadDebtorsRequested>(_loadDebtors);
     on<HomeDebtorAdded>(_addDebtor);
+    // A second tap on "Desfazer" can't delete twice.
+    on<HomeRecordSaveUndoRequested>(_undoRecordSave, transformer: droppable());
   }
 
   FutureOr<void> _loadDebtors(
@@ -46,6 +58,27 @@ class HomeDebtorsBloc extends Bloc<HomeDebtorsEvent, HomeDebtorsState> {
     // dropped. It goes last, as the database lists people in insertion order.
     _debtors = [..._debtors, event.debtor];
     _emitLoaded(emit);
+  }
+
+  /// "Desfazer" in the snackbar of a record saved from Home: deletes it, and
+  /// loads the people again with the balance it had changed. If that fails,
+  /// says so once and stays as it was.
+  FutureOr<void> _undoRecordSave(
+    HomeRecordSaveUndoRequested event,
+    Emitter<HomeDebtorsState> emit,
+  ) async {
+    final saved = event.saved;
+    final response = await _removeMonetaryRecordAndUpdateDebtorUseCase(
+      monetaryRecord: saved.record,
+      recordDebtor: saved.debtor,
+    );
+    if (response.isLeft()) {
+      final current = state;
+      emit(HomeRecordUndoFailed());
+      emit(current);
+      return;
+    }
+    add(HomeLoadDebtorsRequested());
   }
 
   void _emitLoaded(Emitter<HomeDebtorsState> emit) {

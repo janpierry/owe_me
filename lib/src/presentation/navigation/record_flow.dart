@@ -22,15 +22,16 @@ import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
 /// description, the third ("Confira") the date, and saves. A payment skips
 /// the description: its review also asks how it was paid.
 ///
-/// Saving closes the flow and returns to the screen that opened it, which
-/// gets what was saved and shows the confirmation snackbar
-/// (`HomeConfirmado`).
+/// Saving, or deleting a record being edited, closes the flow and returns to
+/// the screen that opened it. That screen gets what was done, refreshes, and
+/// shows the confirmation snackbar with "Desfazer" (`HomeConfirmado`,
+/// `RegistroExcluido`).
 abstract final class RecordFlow {
   /// Starts a new record of [kind]. [debtor] comes preselected; pass it when
   /// the flow starts from a person (their Home row or their page).
   ///
-  /// Completes with what was saved, once the flow has closed, or with null
-  /// when it was left without saving.
+  /// Completes with what was saved, a [RecordAdded], once the flow has
+  /// closed, or with null when it was left without saving.
   static Future<RecordFlowResult?> start(
     BuildContext context, {
     Debtor? debtor,
@@ -38,16 +39,18 @@ abstract final class RecordFlow {
   }) {
     return _run(
       context,
-      (onSaved) => _valueStepRoute(
+      (onDone) => _valueStepRoute(
         RecordValueStepSetup(kind: kind, debtor: debtor),
         onContinue: (context, result) =>
-            _continueNewRecord(context, result, onSaved: onSaved),
+            _continueNewRecord(context, result, onDone: onDone),
       ),
     );
   }
 
-  /// Opens a saved debt, credit or payment on the review, to edit it
-  /// (`EditarRegistro`). Completes as [start] does.
+  /// Opens a saved debt, credit or payment on the review, to edit or delete
+  /// it (`EditarRegistro`). Completes with a [RecordEdited] or a
+  /// [RecordDeleted] once the flow has closed, or with null when it was left
+  /// without either.
   ///
   /// A record a recurrence created comes with it ([sourceRecurrence]): the
   /// review says the edit changes this record only (`EditarOcorrencia`).
@@ -59,14 +62,14 @@ abstract final class RecordFlow {
   }) {
     return _run(
       context,
-      (onSaved) => _reviewStepRoute(
+      (onDone) => _reviewStepRoute(
         RecordReviewStepSetup(
           debtor: debtor,
           draft: RecordDraft.fromEntity(record),
           recordToEdit: record,
           sourceRecurrence: sourceRecurrence,
         ),
-        onSaved: onSaved,
+        onDone: onDone,
       ),
     );
   }
@@ -117,13 +120,13 @@ abstract final class RecordFlow {
   }
 
   /// Pushes the flow's first route and waits for the flow to close. The
-  /// review saves through the `onSaved` it is handed, which closes every step
-  /// down to the screen that opened the flow and completes with the result.
+  /// review saves or deletes through the `onDone` it is handed, which closes
+  /// every step down to the screen that opened the flow and completes with
+  /// the result.
   static Future<RecordFlowResult?> _run(
     BuildContext context,
-    Route<RecordFlowResult> Function(RecordReviewStepSaved onSaved) firstRoute,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    Route<RecordFlowResult> Function(RecordReviewStepDone onDone) firstRoute,
+  ) {
     late final Route<RecordFlowResult> route;
     route = firstRoute((context, result) {
       final navigator = Navigator.of(context);
@@ -132,14 +135,7 @@ abstract final class RecordFlow {
       navigator.popUntil((other) => other == route || other.isFirst);
       if (route.isCurrent) navigator.pop(result);
     });
-
-    final result = await Navigator.of(context).push(route);
-    if (result != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(result.confirmation)));
-    }
-    return result;
+    return Navigator.of(context).push(route);
   }
 
   static Route<T> _valueStepRoute<T>(
@@ -164,11 +160,11 @@ abstract final class RecordFlow {
 
   static Route<T> _reviewStepRoute<T>(
     RecordReviewStepSetup setup, {
-    required RecordReviewStepSaved onSaved,
+    required RecordReviewStepDone onDone,
   }) {
     return MaterialPageRoute<T>(
       builder: (context) =>
-          RecordReviewStepContainer(setup: setup, onSaved: onSaved),
+          RecordReviewStepContainer(setup: setup, onDone: onDone),
     );
   }
 
@@ -177,7 +173,7 @@ abstract final class RecordFlow {
   static void _continueNewRecord(
     BuildContext context,
     RecordValueStepResult result, {
-    required RecordReviewStepSaved onSaved,
+    required RecordReviewStepDone onDone,
   }) {
     final navigator = Navigator.of(context);
     final oweType = result.kind.oweType;
@@ -188,7 +184,7 @@ abstract final class RecordFlow {
             debtor: result.debtor,
             draft: PaymentRecordDraft(amount: result.amount),
           ),
-          onSaved: onSaved,
+          onDone: onDone,
         ),
       );
       return;
@@ -203,7 +199,7 @@ abstract final class RecordFlow {
         onContinue: (context, draft) => Navigator.of(context).push(
           _reviewStepRoute<void>(
             RecordReviewStepSetup(debtor: result.debtor, draft: draft),
-            onSaved: onSaved,
+            onDone: onDone,
           ),
         ),
       ),

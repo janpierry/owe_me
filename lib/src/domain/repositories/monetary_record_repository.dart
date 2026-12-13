@@ -13,7 +13,10 @@ import 'package:owe_me/src/domain/enums/payment_method.dart';
 /// loaded before them would otherwise erase them. [Debtor.totalDebt] of the
 /// `recordDebtor` passed in is not written; it only says whose balance moves.
 abstract class MonetaryRecordRepository {
-  Future<Either<Failure, void>> addMonetaryRecordAndUpdateDebtor(
+  /// Saves [monetaryRecord] with [recordDebtor]'s new balance, and returns
+  /// the record's id: a new one for a new record, or the record's own when
+  /// it has one (a deleted record put back).
+  Future<Either<Failure, int>> addMonetaryRecordAndUpdateDebtor(
     MonetaryRecord monetaryRecord,
     Debtor recordDebtor,
   );

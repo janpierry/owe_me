@@ -84,9 +84,7 @@ lib/src/
   `context.accentColors`, `context.moneyColors`, `ColorScheme.error` for
   errors and delete), text from the `OweMeTextStyles` tokens, spacing and radii
   from `OweMeSpacing` and `OweMeRadii`; never hardcode a color. Amounts use
-  `MoneyText`, people `PersonAvatar`, record types `RecordKind`. `OweMeColors`
-  and the legacy members of `OweMeTextStyles` only serve the screens that
-  predate the redesign.
+  `MoneyText`, people `PersonAvatar`, record types `RecordKind`.
 - **Persistence:** `sqflite`. `data/models/` `Model` base class with `toMap()` /
   `tableName`; `adapters/` convert between models and domain entities.
 

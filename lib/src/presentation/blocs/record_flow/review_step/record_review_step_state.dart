@@ -29,7 +29,11 @@ final class RecordReviewStepState extends Equatable {
   /// or [FormStatus.error].
   final FormStatus saveStatus;
 
-  /// What was saved, once [saveStatus] is [FormStatus.success].
+  /// Deleting the record being edited, as [saveStatus] does for saving.
+  final FormStatus deleteStatus;
+
+  /// What was saved or deleted, once [saveStatus] or [deleteStatus] is
+  /// [FormStatus.success].
   final RecordFlowResult? result;
 
   /// How a new debt or credit repeats ("Repetir"). Only counts when
@@ -45,6 +49,7 @@ final class RecordReviewStepState extends Equatable {
     this.favoriteChange,
     this.favoriteChangeError,
     this.saveStatus = FormStatus.initial,
+    this.deleteStatus = FormStatus.initial,
     this.result,
     this.repetition = const NoRepetition(),
   });
@@ -70,6 +75,13 @@ final class RecordReviewStepState extends Equatable {
   bool get isEditingRecord => setup.isEditingRecord;
 
   Money get amount => setup.draft.amount ?? Money.zero;
+
+  /// When editing, the saved amount, once the amount differs from it:
+  /// "Antes: R\$ 45,00" under the new one (`EditarRegistro`).
+  Money? get amountBefore {
+    final saved = setup.recordToEdit?.amount.value;
+    return saved == amount ? null : saved;
+  }
 
   /// The description, or null when the record has none. Payments never
   /// have one.
@@ -197,9 +209,20 @@ final class RecordReviewStepState extends Equatable {
   bool get isSaving =>
       saveStatus == FormStatus.loading || saveStatus == FormStatus.success;
 
-  /// "Anotar" is on unless saving, or while a new payment's method is still
+  /// Deleting, or deleted and leaving.
+  bool get isDeleting =>
+      deleteStatus == FormStatus.loading || deleteStatus == FormStatus.success;
+
+  /// Saving or deleting: both buttons stay off, so the record can't be saved
+  /// and deleted at once.
+  bool get isBusy => isSaving || isDeleting;
+
+  /// "Anotar" is on unless busy, or while a new payment's method is still
   /// loading.
-  bool get canSave => !isSaving && (!isPayment || paymentMethod != null);
+  bool get canSave => !isBusy && (!isPayment || paymentMethod != null);
+
+  /// "Excluir" shows only when editing, and is on unless busy.
+  bool get canDelete => isEditingRecord && !isBusy;
 
   RecordReviewStepState copyWith({
     RecordReviewStepSetup? setup,
@@ -212,6 +235,7 @@ final class RecordReviewStepState extends Equatable {
     FavoriteChangeError? favoriteChangeError,
     bool clearFavoriteChangeError = false,
     FormStatus? saveStatus,
+    FormStatus? deleteStatus,
     RecordFlowResult? result,
     RecordRepetition? repetition,
   }) {
@@ -228,6 +252,7 @@ final class RecordReviewStepState extends Equatable {
           ? null
           : (favoriteChangeError ?? this.favoriteChangeError),
       saveStatus: saveStatus ?? this.saveStatus,
+      deleteStatus: deleteStatus ?? this.deleteStatus,
       result: result ?? this.result,
       repetition: repetition ?? this.repetition,
     );
@@ -243,6 +268,7 @@ final class RecordReviewStepState extends Equatable {
     favoriteChange,
     favoriteChangeError,
     saveStatus,
+    deleteStatus,
     result,
     repetition,
   ];

@@ -8,29 +8,27 @@ import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.d
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/containers/recurring_records/recurring_records_container.dart';
 import 'package:owe_me/src/presentation/models/edit_person_result.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_flow_result.dart';
 import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
-import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/shared/generated_records_listener.dart';
 import 'package:owe_me/src/domain/entities/recurring_owe_record.dart';
+import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 
 /// A person's page: their balance, their history by month, and "Anotar"
 /// with them preselected (`docs/design/proposta.md` §3.1 and §5, "Pessoa").
+///
+/// What the record flow does from here, a record added, edited or deleted,
+/// comes back with a snackbar whose "Desfazer" puts it back
+/// (`RegistroExcluido`).
 class DebtorPage extends StatelessWidget {
   final Debtor debtor;
 
   const DebtorPage({super.key, required this.debtor});
 
   void _listen(BuildContext context, DebtorState state) {
-    if (state is DebtorRemoveMonetaryRecordSuccess) {
-      _refreshHomeAndDebtorPages(context, state.updatedDebtor);
-      _showSnackbar(context, 'Anotação excluída');
-    } else if (state is DebtorRemoveMonetaryRecordError) {
-      // The failure's own message is a developer's, in English.
-      _showSnackbar(
-        context,
-        'Não foi possível excluir a anotação. Tente de novo.',
-      );
+    if (state is DebtorRecordUndoFailure) {
+      _showSnackbar(context, 'Não foi possível desfazer.');
     }
   }
 
@@ -53,17 +51,18 @@ class DebtorPage extends StatelessWidget {
 
   /// Opens the record flow with [person] chosen. A record saved for them
   /// comes back here and refreshes the page; one saved for someone else
-  /// leaves it as it was.
+  /// leaves it as it was. Either way, the confirmation offers "Desfazer".
   Future<void> _newRecord(BuildContext context, Debtor person) async {
     final bloc = context.read<DebtorBloc>();
     final result = await RecordFlow.start(context, debtor: person);
-    if (result == null || result.debtor.id != person.id) return;
-    _refresh(bloc, result.debtor);
+    if (result == null) return;
+    if (result.debtor.id == person.id) _refresh(bloc, result.debtor);
+    if (context.mounted) _confirm(context, bloc, result);
   }
 
   /// Opens [record], a debt, credit or payment, on the review, filled in, to
   /// edit it (`EditarRegistro`): the user changes only what they need, then
-  /// saves, and comes back here with the new balance.
+  /// saves, or deletes it, and comes back here with the new balance.
   Future<void> _editRecord(
     BuildContext context,
     Debtor person,
@@ -85,6 +84,29 @@ class DebtorPage extends StatelessWidget {
       return;
     }
     _refresh(bloc, result.debtor);
+    if (context.mounted) _confirm(context, bloc, result);
+  }
+
+  /// "Anotado: …", "Anotação salva: …" or "Anotação excluída: …", with
+  /// "Desfazer", which puts back what was there before [result]. A new
+  /// recurrence is confirmed without it.
+  void _confirm(
+    BuildContext context,
+    DebtorBloc bloc,
+    RecordFlowResult result,
+  ) {
+    if (result is RecurrenceStarted) {
+      _showSnackbar(context, result.confirmation);
+      return;
+    }
+    UndoSnackBar.show(
+      context,
+      message: result.confirmation,
+      onUndo: () {
+        if (bloc.isClosed) return;
+        bloc.add(DebtorRecordChangeUndoRequested(change: result));
+      },
+    );
   }
 
   /// The recurrence [record] came from, among the ones the history loaded.
@@ -116,23 +138,6 @@ class DebtorPage extends StatelessWidget {
   void _refresh(DebtorBloc bloc, Debtor person) {
     if (bloc.isClosed) return;
     bloc.add(DebtorPageInitialized(debtor: person));
-  }
-
-  /// Asks before removing [record]. Until #61 brings "Desfazer", removing is
-  /// final, so it stays behind a long press and this dialog.
-  Future<void> _confirmRecordRemoval(
-    BuildContext context,
-    MonetaryRecord record,
-  ) {
-    final bloc = context.read<DebtorBloc>();
-    return showDialog(
-      context: context,
-      builder: (context) => RemoveDebtorMonetaryRecordConfirmationDialog(
-        onRemoveMonetaryRecordPressed: () => bloc.add(
-          DebtorRemoveMonetaryRecordRequested(monetaryRecord: record),
-        ),
-      ),
-    );
   }
 
   void _showSnackbar(BuildContext context, String message) {
@@ -175,8 +180,6 @@ class DebtorPage extends StatelessWidget {
               onEditPersonPressed: () => _editPerson(context, person),
               onNewRecordPressed: () => _newRecord(context, person),
               onRecordTap: (record) => _editRecord(context, person, record),
-              onRecordLongPress: (record) =>
-                  _confirmRecordRemoval(context, record),
               onRecurrencesPressed: () => _openRecurrences(context, person),
             );
           }

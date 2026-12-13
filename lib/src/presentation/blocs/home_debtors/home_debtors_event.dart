@@ -20,3 +20,14 @@ class HomeDebtorAdded extends HomeDebtorsEvent {
   @override
   List<Object> get props => [debtor];
 }
+
+/// "Desfazer" in the snackbar of [saved], a record saved from Home: it is
+/// deleted, and the balance goes back.
+class HomeRecordSaveUndoRequested extends HomeDebtorsEvent {
+  final RecordAdded saved;
+
+  const HomeRecordSaveUndoRequested({required this.saved});
+
+  @override
+  List<Object> get props => [saved];
+}

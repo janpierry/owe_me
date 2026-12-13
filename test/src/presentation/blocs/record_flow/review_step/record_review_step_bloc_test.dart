@@ -17,6 +17,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
@@ -42,6 +43,9 @@ class MockAddMonetaryRecordAndUpdateDebtor extends Mock
 
 class MockEditMonetaryRecordAndUpdateDebtor extends Mock
     implements EditMonetaryRecordAndUpdateDebtor {}
+
+class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
+    implements RemoveMonetaryRecordAndUpdateDebtor {}
 
 class MockLoadDebtorFavoriteDebts extends Mock
     implements LoadDebtorFavoriteDebts {}
@@ -104,8 +108,12 @@ void main() {
     recurrencePeriod: YearMonth(2026, 12),
   ).asRight();
 
+  /// The id a new record is saved under.
+  const newRecordId = 41;
+
   late MockAddMonetaryRecordAndUpdateDebtor addRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editRecord;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
   late MockLoadDebtorFavoriteDebts loadFavoriteDebts;
   late MockLoadDebtorFavoriteCredits loadFavoriteCredits;
   late MockAddFavoriteDescription addFavorite;
@@ -128,6 +136,7 @@ void main() {
     clock = now;
     addRecord = MockAddMonetaryRecordAndUpdateDebtor();
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
+    removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
     loadFavoriteCredits = MockLoadDebtorFavoriteCredits();
     addFavorite = MockAddFavoriteDescription();
@@ -179,6 +188,7 @@ void main() {
       ),
       addMonetaryRecordAndUpdateDebtor: addRecord,
       editMonetaryRecordAndUpdateDebtor: editRecord,
+      removeMonetaryRecordAndUpdateDebtor: removeRecord,
       loadDebtorFavoriteDebts: loadFavoriteDebts,
       loadDebtorFavoriteCredits: loadFavoriteCredits,
       addFavoriteDescription: addFavorite,
@@ -212,14 +222,21 @@ void main() {
 
   Future<void> save() => send(const RecordReviewStepSaveRequested());
 
-  /// Saving answers with Ana's updated balance.
+  /// Saving answers with Ana's updated balance, and the record under id
+  /// [newRecordId].
   void stubAdd(Future<Either<Failure, Debtor>> Function() answer) {
     when(
       () => addRecord(
         monetaryRecord: any(named: 'monetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer((_) => answer());
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      return (await answer()).map(
+        (debtor) => (record: record.withId(newRecordId), debtor: debtor),
+      );
+    });
   }
 
   void stubEdit(Future<Either<Failure, Debtor>> Function() answer) {
@@ -454,11 +471,240 @@ void main() {
     });
   });
 
+  group('editing: the balance and "Antes"', () {
+    test('an untouched edit leaves the balance as it is, and shows no '
+        '"Antes"', () async {
+      await openEdit();
+
+      expect(
+        bloc.state.balancePreview,
+        const BalancePreview(
+          now: Money(cents: 9500),
+          after: Money(cents: 9500),
+        ),
+      );
+      expect(bloc.state.amountBefore, isNull);
+    });
+
+    test('a new amount shows the saved one as "Antes"', () async {
+      await openEdit(
+        recordDraft: OweRecordDraft.fromEntity(cinema)
+            .copyWith(amount: const Money(cents: 5400)),
+      );
+
+      expect(bloc.state.amountBefore, const Money(cents: 4500));
+    });
+
+    test(
+      '"Antes" goes away when the amount is set back to the saved one',
+      () async {
+        await openEdit(
+          recordDraft: OweRecordDraft.fromEntity(cinema)
+              .copyWith(amount: const Money(cents: 5400)),
+        );
+
+        await send(
+          RecordReviewStepValueChanged(
+            result: RecordValueStepResult(
+              kind: RecordKind.theyOweMe,
+              debtor: ana,
+              amount: const Money(cents: 4500),
+            ),
+          ),
+        );
+
+        expect(bloc.state.amountBefore, isNull);
+      },
+    );
+
+    test('a new record never shows "Antes"', () async {
+      await openStep();
+
+      expect(bloc.state.amountBefore, isNull);
+    });
+
+    test('turning a "Me deve" into "Eu devo" takes the old amount out and the '
+        'new one off', () async {
+      // Ana's R\$ 95,00 counts the R\$ 45,00 cinema: without it R\$ 50,00,
+      // and R\$ 45,00 the other way leaves R\$ 5,00.
+      await openEdit(
+        recordDraft: OweRecordDraft.fromEntity(cinema)
+            .copyWith(oweType: OweType.credit),
+      );
+
+      expect(
+        bloc.state.balancePreview,
+        const BalancePreview(now: Money(cents: 9500), after: Money(cents: 500)),
+      );
+      expect(bloc.state.amountBefore, isNull);
+    });
+  });
+
+  group('deleting, when editing', () {
+    final anaWithoutCinema = person(1, 'Ana Paula', cents: 5000);
+
+    void stubRemove(Future<Either<Failure, Debtor>> Function() answer) {
+      when(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    Future<void> delete() => send(const RecordReviewStepDeleteRequested());
+
+    test('"Excluir" is on when editing', () async {
+      await openEdit();
+
+      expect(bloc.state.canDelete, isTrue);
+    });
+
+    test('a new record has no "Excluir"', () async {
+      await openStep();
+
+      expect(bloc.state.canDelete, isFalse);
+    });
+
+    test('deletes the record as saved, whatever was changed, and hands it '
+        'back with the new balance (RegistroExcluido)', () async {
+      stubRemove(() async => Right(anaWithoutCinema));
+      await openEdit(
+        recordDraft: OweRecordDraft.fromEntity(cinema)
+            .copyWith(amount: const Money(cents: 5400)),
+      );
+
+      await delete();
+
+      verify(() => removeRecord(monetaryRecord: cinema, recordDebtor: ana))
+          .called(1);
+      verifyNever(
+        () => editRecord(
+          newMonetaryRecord: any(named: 'newMonetaryRecord'),
+          oldMonetaryRecord: any(named: 'oldMonetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
+      expect(states.map((state) => state.deleteStatus), [
+        FormStatus.initial, // the favorites loaded
+        FormStatus.loading,
+        FormStatus.success,
+      ]);
+      expect(
+        bloc.state.result,
+        RecordDeleted(record: cinema, debtor: anaWithoutCinema),
+      );
+      expect(bloc.state.canSave, isFalse);
+      expect(bloc.state.canDelete, isFalse);
+    });
+
+    test('a new record has nothing to delete', () async {
+      await openStep();
+
+      await delete();
+
+      verifyNever(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
+      expect(bloc.state.deleteStatus, FormStatus.initial);
+    });
+
+    test('a failure says so, and lets the user try again', () async {
+      stubRemove(() async => const Left(DefaultFailure()));
+      await openEdit();
+
+      await delete();
+
+      expect(bloc.state.deleteStatus, FormStatus.error);
+      expect(bloc.state.result, isNull);
+      expect(bloc.state.canDelete, isTrue);
+      expect(bloc.state.canSave, isTrue);
+
+      stubRemove(() async => Right(anaWithoutCinema));
+      await delete();
+
+      expect(bloc.state.deleteStatus, FormStatus.success);
+    });
+
+    test('a double tap deletes once, and nothing saves meanwhile', () async {
+      final deleting = Completer<Either<Failure, Debtor>>();
+      stubRemove(() => deleting.future);
+      await openEdit();
+
+      bloc
+        ..add(const RecordReviewStepDeleteRequested())
+        ..add(const RecordReviewStepDeleteRequested())
+        ..add(const RecordReviewStepSaveRequested());
+      await pumpEventQueue();
+      expect(bloc.state.isBusy, isTrue);
+      deleting.complete(Right(anaWithoutCinema));
+      await pumpEventQueue();
+
+      verify(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).called(1);
+      verifyNever(
+        () => editRecord(
+          newMonetaryRecord: any(named: 'newMonetaryRecord'),
+          oldMonetaryRecord: any(named: 'oldMonetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
+    });
+
+    test('while saving, "Excluir" does nothing', () async {
+      final saving = Completer<Either<Failure, Debtor>>();
+      stubEdit(() => saving.future);
+      await openEdit();
+
+      bloc
+        ..add(const RecordReviewStepSaveRequested())
+        ..add(const RecordReviewStepDeleteRequested());
+      await pumpEventQueue();
+      expect(bloc.state.canDelete, isFalse);
+      saving.complete(Right(ana));
+      await pumpEventQueue();
+
+      verifyNever(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
+      expect(bloc.state.result, isA<RecordEdited>());
+    });
+
+    test('a payment is deleted as saved, method and all', () async {
+      final payment = PaymentRecord(
+        id: 8,
+        amount: RecordAmount.create(const Money(cents: 9500)).asRight(),
+        date: DateTime(2026, 12, 5),
+        paymentMethod: PaymentMethod.pix,
+      );
+      stubRemove(() async => Right(person(1, 'Ana Paula', cents: 19000)));
+      await openStep(
+        recordDraft: PaymentRecordDraft.fromEntity(payment),
+        recordToEdit: payment,
+      );
+
+      await delete();
+
+      expect(bloc.state.result, isA<RecordDeleted>());
+      expect(bloc.state.result!.record, payment);
+    });
+  });
+
   group('saving a new record', () {
     final updatedAna = person(1, 'Ana Paula', cents: 12700);
 
-    test('saves it for the person and hands back the record and the new '
-        'balance', () async {
+    test('saves it for the person and hands back the record, with the id it '
+        'was saved under, and the new balance', () async {
       stubAdd(() async => Right(updatedAna));
       await openStep();
 
@@ -491,8 +737,9 @@ void main() {
       ]);
       expect(
         bloc.state.result,
-        RecordFlowResult(record: record, debtor: updatedAna),
+        RecordAdded(record: record.withId(newRecordId), debtor: updatedAna),
       );
+      expect(bloc.state.result!.record.id, newRecordId);
     });
 
     test('saves a record with no description', () async {
@@ -599,9 +846,10 @@ void main() {
           recordDebtor: any(named: 'recordDebtor'),
         ),
       );
+      // The saved version comes along, for "Desfazer".
       expect(
         bloc.state.result,
-        RecordFlowResult(record: expected, debtor: updatedAna, wasEdited: true),
+        RecordEdited(record: expected, previous: cinema, debtor: updatedAna),
       );
     });
 
@@ -1024,7 +1272,7 @@ void main() {
       );
       expect(
         bloc.state.result,
-        RecordFlowResult(record: record, debtor: settledAna),
+        RecordAdded(record: record.withId(newRecordId), debtor: settledAna),
       );
     });
 
@@ -1058,7 +1306,11 @@ void main() {
       expect(captured, [expected, pixPayment]);
       expect(
         bloc.state.result,
-        RecordFlowResult(record: expected, debtor: updatedAna, wasEdited: true),
+        RecordEdited(
+          record: expected,
+          previous: pixPayment,
+          debtor: updatedAna,
+        ),
       );
       verifyNever(
         () => addRecord(
@@ -1233,9 +1485,10 @@ void main() {
           ),
         );
         expect(bloc.state.saveStatus, FormStatus.success);
+        // Confirmed without "Desfazer": the result says a recurrence started.
         expect(
           bloc.state.result,
-          RecordFlowResult(record: first, debtor: updatedAna),
+          RecurrenceStarted(record: first, debtor: updatedAna),
         );
       });
 
