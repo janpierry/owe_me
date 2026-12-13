@@ -18,6 +18,7 @@ import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_r
 import 'package:owe_me/src/presentation/widgets/recurring_records/repeat_record_sheet.dart';
 import 'package:owe_me/src/presentation/containers/recurring_records/edit_recurring_record_container.dart';
 import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
+import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 
 /// Where the step leads once the record is saved, or deleted when editing.
 typedef RecordReviewStepDone = void Function(
@@ -108,6 +109,10 @@ class RecordReviewStepPage extends StatelessWidget {
             16,
             RecordFlowFooter.height + 8,
           ),
+          // SnackBar's default without "Desfazer"; longer with it.
+          duration: onUndo == null
+              ? const Duration(milliseconds: 4000)
+              : UndoSnackBar.duration,
           // A snackbar with an action would otherwise stay until tapped.
           persist: false,
           action: onUndo == null

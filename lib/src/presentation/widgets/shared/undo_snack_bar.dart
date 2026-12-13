@@ -13,6 +13,11 @@ import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 /// [appRouteObserver], so that observer must be on the navigator (`App`
 /// puts it there).
 abstract final class UndoSnackBar {
+  /// How long a snackbar with "Desfazer" stays: twice the usual, which was
+  /// easy to miss before reaching the button. The favorites' snackbars in
+  /// the record flow use it too.
+  static const duration = Duration(seconds: 8);
+
   /// Shows [message], replacing the snackbar on screen. "Desfazer" calls
   /// [onUndo].
   static void show(
@@ -26,6 +31,7 @@ abstract final class UndoSnackBar {
     final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(message),
+        duration: duration,
         // A snackbar with an action would otherwise stay until tapped. A
         // screen reader user still gets that, to have time to reach
         // "Desfazer".

@@ -64,6 +64,7 @@ import 'package:owe_me/src/presentation/blocs/edit_recurring_record/edit_recurri
 import 'package:owe_me/src/presentation/pages/recurring_records/edit_recurring_record_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_summary_card.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/source_recurrence_note.dart';
+import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 
 class MockEditRecurringOweRecord extends Mock
     implements EditRecurringOweRecord {}
@@ -508,6 +509,10 @@ void main() {
 
       verify(() => removeFavorite(almoco)).called(1);
       expect(find.text('“Almoço” saiu das favoritas'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+        UndoSnackBar.duration,
+      );
       expect(find.byTooltip('Salvar como favorita'), findsOneWidget);
 
       await tester.tap(find.text('Desfazer'));

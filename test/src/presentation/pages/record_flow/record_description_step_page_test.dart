@@ -23,6 +23,7 @@ import 'package:owe_me/src/presentation/widgets/record_flow/description_step/rec
 import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_footer.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
 import 'package:owe_me/src/presentation/widgets/shared/money_text.dart';
+import 'package:owe_me/src/presentation/widgets/shared/undo_snack_bar.dart';
 
 class MockLoadDebtorFavoriteDebts extends Mock
     implements LoadDebtorFavoriteDebts {}
@@ -366,6 +367,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Desfazer'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+        UndoSnackBar.duration,
+      );
       expect(star(tester).isSelected, isTrue);
       expect(find.byTooltip('Tirar das favoritas'), findsOneWidget);
       expect(find.text('1 favorita com “Presente de Natal”'), findsOneWidget);
