@@ -1,5 +1,4 @@
 import 'package:flutter/painting.dart';
-import 'package:owe_me/src/core/presentation/design_system/owe_me_colors.dart';
 
 /// The redesign's typography tokens (`docs/design/proposta.md` §4.2), all in
 /// Inter, the variable font bundled under `assets/fonts/`.
@@ -190,42 +189,5 @@ abstract final class OweMeTextStyles {
     fontFeatures: [_tabularFigures],
     fontVariations: [FontVariation('opsz', 20)],
     leadingDistribution: TextLeadingDistribution.even,
-  );
-
-  // Legacy styles of the screens that predate the redesign. They take Inter
-  // from the theme. Don't use them in new code: each goes away as its screens
-  // are redesigned (#70).
-
-  static const TextStyle headline1 = TextStyle(
-    fontSize: 24,
-    height: 32 / 24,
-    fontWeight: FontWeight.bold,
-    color: OweMeColors.textBlack,
-  );
-
-  static const TextStyle headline2 = TextStyle(
-    fontSize: 20,
-    height: 28 / 20,
-    fontWeight: FontWeight.w500,
-    color: OweMeColors.textBlack,
-  );
-
-  static const TextStyle subtitle = TextStyle(
-    fontSize: 16,
-    height: 24 / 16,
-    fontWeight: FontWeight.w500,
-    color: OweMeColors.textBlack,
-  );
-
-  static const TextStyle body = TextStyle(
-    fontSize: 14,
-    height: 20 / 14,
-    color: OweMeColors.textBlack,
-  );
-
-  static const TextStyle caption = TextStyle(
-    fontSize: 12,
-    height: 16 / 12,
-    color: OweMeColors.textGray,
   );
 }
