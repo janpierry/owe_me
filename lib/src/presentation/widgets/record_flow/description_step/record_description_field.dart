@@ -10,15 +10,15 @@ import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 /// `AnotarDescricaoEstrela`).
 ///
 /// It doesn't take the focus on its own, so the keyboard stays closed and
-/// the favorites fill the screen. It shows [description] and reports each
-/// edit through [onChanged]; when [description] changes from elsewhere (a
-/// favorite was tapped), the text follows it.
+/// the favorites fill the screen. It shows the text of [controller] and
+/// reports each edit through [onChanged]. The page owns [controller], and
+/// writes to it only when a favorite is tapped.
 ///
 /// The star has three looks: light gray and off with nothing to save, gray
 /// and hollow when the text is not a favorite yet, blue and filled when it
 /// is.
-class RecordDescriptionField extends StatefulWidget {
-  final String description;
+class RecordDescriptionField extends StatelessWidget {
+  final TextEditingController controller;
   final ValueChanged<String> onChanged;
 
   /// The keyboard's ✓.
@@ -35,7 +35,7 @@ class RecordDescriptionField extends StatefulWidget {
 
   const RecordDescriptionField({
     super.key,
-    required this.description,
+    required this.controller,
     required this.onChanged,
     required this.onSubmitted,
     required this.focusNode,
@@ -43,36 +43,6 @@ class RecordDescriptionField extends StatefulWidget {
     required this.onStarPressed,
     this.hasError = false,
   });
-
-  @override
-  State<RecordDescriptionField> createState() => _RecordDescriptionFieldState();
-}
-
-class _RecordDescriptionFieldState extends State<RecordDescriptionField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.description);
-  }
-
-  @override
-  void didUpdateWidget(RecordDescriptionField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_controller.text != widget.description) {
-      _controller.value = TextEditingValue(
-        text: widget.description,
-        selection: TextSelection.collapsed(offset: widget.description.length),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,15 +54,15 @@ class _RecordDescriptionFieldState extends State<RecordDescriptionField> {
       children: [
         Expanded(
           child: TextField(
-            controller: _controller,
-            focusNode: widget.focusNode,
+            controller: controller,
+            focusNode: focusNode,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.done,
             textCapitalization: TextCapitalization.sentences,
-            onChanged: widget.onChanged,
+            onChanged: onChanged,
             // Replaces the default, which would close the keyboard: the step
             // decides what happens next.
-            onEditingComplete: widget.onSubmitted,
+            onEditingComplete: onSubmitted,
             decoration: InputDecoration(
               hintText: 'Escreva ou escolha uma favorita',
               // The artboards put the text 15 + 20 + 10 px from the border
@@ -110,18 +80,16 @@ class _RecordDescriptionFieldState extends State<RecordDescriptionField> {
                 top: 15,
                 bottom: 15,
               ),
-              enabledBorder: widget.hasError ? _border(error, 1) : null,
-              focusedBorder: widget.hasError ? _border(error, 2) : null,
+              enabledBorder: hasError ? _border(error, 1) : null,
+              focusedBorder: hasError ? _border(error, 2) : null,
             ),
           ),
         ),
         const SizedBox(width: 4),
         IconButton(
-          isSelected: widget.isFavorite,
-          onPressed: widget.onStarPressed,
-          tooltip: widget.isFavorite
-              ? 'Tirar das favoritas'
-              : 'Salvar como favorita',
+          isSelected: isFavorite,
+          onPressed: onStarPressed,
+          tooltip: isFavorite ? 'Tirar das favoritas' : 'Salvar como favorita',
           icon: const Icon(Icons.star_border),
           selectedIcon: const Icon(Icons.star),
           style: ButtonStyle(

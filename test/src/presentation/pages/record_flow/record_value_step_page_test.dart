@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
@@ -88,6 +89,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// With people, the first one comes chosen (#88): only a failed load
+  /// leaves nobody chosen.
+  void failLoadingPeople() {
+    when(() => loadDebtors()).thenAnswer((_) async => Left(DefaultFailure()));
   }
 
   Finder amountText() => find.descendant(
@@ -247,12 +254,11 @@ void main() {
   });
 
   group('the person chips', () {
-    testWidgets('show everyone with an avatar, and nobody chosen', (
-      tester,
-    ) async {
+    testWidgets('show everyone with an avatar, and the first chip chosen when '
+        'opened from Home (#88)', (tester) async {
       await pumpStep(tester);
 
-      expect(isChipSelected(tester, 'Ana Paula'), isFalse);
+      expect(isChipSelected(tester, 'Ana Paula'), isTrue);
       expect(isChipSelected(tester, 'Tio Carlos'), isFalse);
       expect(newPersonChip(), findsOneWidget);
     });
@@ -494,6 +500,7 @@ void main() {
     testWidgets('with nothing filled in, shows both errors in red and stays', (
       tester,
     ) async {
+      failLoadingPeople();
       await pumpStep(tester);
 
       await tester.tap(find.text('Continuar'));
@@ -508,9 +515,29 @@ void main() {
       expect(continued, isEmpty);
     });
 
+    testWidgets('with only the amount typed, hands on the first person (#88)', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+      await tester.enterText(amountText(), '3200');
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Escolha uma pessoa.'), findsNothing);
+      expect(continued, [
+        RecordValueStepResult(
+          kind: RecordKind.theyOweMe,
+          debtor: ana,
+          amount: const Money(cents: 3200),
+        ),
+      ]);
+    });
+
     testWidgets('without a person, fails with the person error only', (
       tester,
     ) async {
+      failLoadingPeople();
       await pumpStep(tester);
       await tester.enterText(amountText(), '3200');
 
@@ -881,13 +908,36 @@ void main() {
       expect(isWholeBalanceOn(tester), isFalse);
     });
 
-    testWidgets('with nobody chosen, the hint stands in for it; choosing the '
-        'person brings it, and the amount keeps its text and focus '
+    testWidgets('opened from Home, shows the whole balance of the first '
+        'person, who comes chosen (#88)', (tester) async {
+      await pumpPayment(tester);
+
+      expect(isChipSelected(tester, 'Ana Paula'), isTrue);
+      expect(find.text(wholeBalanceLabel), findsOneWidget);
+      expect(isWholeBalanceOn(tester), isFalse);
+      expect(typedAmount(tester), '0,00');
+      expect(find.text(hint), findsNothing);
+    });
+
+    testWidgets('with nobody chosen, the hint stands in for it '
         '(AnotarPagouSemPessoa)', (tester) async {
+      failLoadingPeople();
       await pumpPayment(tester);
 
       expect(find.text(hint), findsOneWidget);
       expect(wholeBalanceChip(), findsNothing);
+    });
+
+    testWidgets('choosing a person who owes you brings it, and the amount '
+        'keeps its text and focus', (tester) async {
+      // Carlos, who owes nothing, comes first and so comes chosen.
+      when(() => loadDebtors())
+          .thenAnswer((_) async => Right([carlos, owingAna]));
+      await pumpPayment(tester);
+
+      expect(isChipSelected(tester, 'Tio Carlos'), isTrue);
+      expect(wholeBalanceChip(), findsNothing);
+      expect(find.text(hint), findsNothing);
 
       await tester.enterText(amountText(), '8000');
       await tester.pumpAndSettle();
@@ -1003,6 +1053,7 @@ void main() {
     testWidgets('fits the hint of a payment with nobody chosen', (
       tester,
     ) async {
+      failLoadingPeople();
       await pumpStep(
         tester,
         setup: const RecordValueStepSetup(kind: RecordKind.theyPaidMe),
@@ -1013,6 +1064,7 @@ void main() {
     });
 
     testWidgets('fits the errors (AnotarErro)', (tester) async {
+      failLoadingPeople();
       await pumpStep(tester);
 
       await tester.tap(find.text('Continuar'));

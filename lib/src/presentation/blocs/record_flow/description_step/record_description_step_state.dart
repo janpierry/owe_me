@@ -22,9 +22,13 @@ final class RecordDescriptionStepState extends Equatable {
   /// The change that failed, then back to null.
   final FavoriteChangeError? favoriteChangeError;
 
-  /// The outcome of the last "Continuar" or favorite tap:
-  /// [FormStatus.success] or [FormStatus.error], then back to
-  /// [FormStatus.initial].
+  /// The favorite just tapped, then back to null: the field takes its text
+  /// once. Typing never sets it, so the field is never written over while
+  /// the user types.
+  final FavoriteDescription? pickedFavorite;
+
+  /// The outcome of the last "Continuar": [FormStatus.success] or
+  /// [FormStatus.error], then back to [FormStatus.initial].
   final FormStatus status;
 
   const RecordDescriptionStepState({
@@ -35,6 +39,7 @@ final class RecordDescriptionStepState extends Equatable {
     this.isEditingFavorites = false,
     this.favoriteChange,
     this.favoriteChangeError,
+    this.pickedFavorite,
     this.status = FormStatus.initial,
   });
 
@@ -102,6 +107,8 @@ final class RecordDescriptionStepState extends Equatable {
     bool clearFavoriteChange = false,
     FavoriteChangeError? favoriteChangeError,
     bool clearFavoriteChangeError = false,
+    FavoriteDescription? pickedFavorite,
+    bool clearPickedFavorite = false,
     FormStatus? status,
   }) {
     return RecordDescriptionStepState(
@@ -116,6 +123,9 @@ final class RecordDescriptionStepState extends Equatable {
       favoriteChangeError: clearFavoriteChangeError
           ? null
           : (favoriteChangeError ?? this.favoriteChangeError),
+      pickedFavorite: clearPickedFavorite
+          ? null
+          : (pickedFavorite ?? this.pickedFavorite),
       status: status ?? this.status,
     );
   }
@@ -129,6 +139,7 @@ final class RecordDescriptionStepState extends Equatable {
     isEditingFavorites,
     favoriteChange,
     favoriteChangeError,
+    pickedFavorite,
     status,
   ];
 }

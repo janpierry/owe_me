@@ -130,6 +130,18 @@ void main() {
     matching: find.byType(TextField),
   );
 
+  TextField field(WidgetTester tester) =>
+      tester.widget<TextField>(descriptionText());
+
+  /// Types [text] where the cursor is, as a keyboard sends it.
+  Future<void> typeAtCursor(WidgetTester tester, String text) async {
+    final value = field(tester).controller!.value;
+    tester.testTextInput.updateEditingValue(
+      value.replaced(value.selection, text),
+    );
+    await tester.pump();
+  }
+
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(descriptionText(), text);
     await tester.pumpAndSettle();
@@ -263,16 +275,6 @@ void main() {
       );
     });
 
-    testWidgets('tapping one continues with it at once', (tester) async {
-      await pumpStep(tester);
-
-      await tester.tap(find.text('Açaí'));
-      await tester.pumpAndSettle();
-
-      expect(continued.single.description, 'Açaí');
-      expect(continued.single.amount, amount);
-    });
-
     testWidgets('with none yet, explain the star (AnotarDescricaoVazia)', (
       tester,
     ) async {
@@ -292,6 +294,88 @@ void main() {
       expect(find.byType(RecordFavoriteChips), findsNothing);
       expect(find.text('Editar'), findsNothing);
       expect(find.text('Continuar'), findsOneWidget);
+    });
+  });
+
+  group('tapping a favorite (#88)', () {
+    testWidgets('puts its text in the field, focused, with the cursor at the '
+        'end and the keyboard open, and stays', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Açaí'));
+      await tester.pumpAndSettle();
+
+      expect(continued, isEmpty);
+      expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
+      expect(field(tester).controller!.text, 'Açaí');
+      expect(
+        field(tester).controller!.selection,
+        TextSelection.collapsed(offset: 'Açaí'.length),
+      );
+      expect(field(tester).focusNode!.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
+    testWidgets('filters the favorites to its text and fills the star, as if '
+        'it had been typed', (tester) async {
+      await pumpStep(tester);
+
+      await tester.tap(find.text('Presente da Bia'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 favorita com “Presente da Bia”'), findsOneWidget);
+      expect(shownChips(tester), [presenteDaBia]);
+      expect(star(tester).isSelected, isTrue);
+      expect(
+        find.descendant(
+          of: find.byType(RecordFavoriteChips),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('replaces what was typed', (tester) async {
+      await pumpStep(tester);
+      await type(tester, 'presente');
+
+      await tester.tap(find.text('Vaquinha do presente'));
+      await tester.pumpAndSettle();
+
+      expect(field(tester).controller!.text, 'Vaquinha do presente');
+    });
+
+    testWidgets('typing goes on after its text, and "Continuar" moves on with '
+        'all of it', (tester) async {
+      await pumpStep(tester);
+      await tester.tap(find.text('Almoço'));
+      await tester.pumpAndSettle();
+
+      await typeAtCursor(tester, ' c');
+      await typeAtCursor(tester, 'om');
+      await typeAtCursor(tester, ' a Ana');
+      await tester.pumpAndSettle();
+
+      expect(field(tester).controller!.text, 'Almoço com a Ana');
+      expect(star(tester).isSelected, isFalse);
+      expect(continued, isEmpty);
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(continued.single.description, 'Almoço com a Ana');
+      expect(continued.single.amount, amount);
+    });
+
+    testWidgets('the keyboard\'s ✓ moves on with it', (tester) async {
+      await pumpStep(tester);
+      await tester.tap(find.text('Almoço'));
+      await tester.pumpAndSettle();
+
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(continued.single.description, 'Almoço');
     });
   });
 
@@ -475,6 +559,22 @@ void main() {
       expect(find.byType(RecordDescriptionField), findsOneWidget);
       expect(find.text('Continuar'), findsOneWidget);
       expect(find.text('Favoritas · 4'), findsOneWidget);
+    });
+
+    testWidgets('tapping a chip does nothing: it neither fills the field nor '
+        'moves on', (tester) async {
+      await startEditing(tester);
+
+      await tester.tap(find.text('Almoço'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir'));
+      await tester.pumpAndSettle();
+
+      expect(field(tester).controller!.text, isEmpty);
+      expect(field(tester).focusNode!.hasFocus, isFalse);
+      expect(find.text('Favoritas · 4'), findsOneWidget);
+      expect(continued, isEmpty);
+      verifyNever(() => removeFavorite(any()));
     });
 
     testWidgets('back leaves the editing, not the step', (tester) async {

@@ -22,8 +22,10 @@ typedef RecordDescriptionStepContinued = void Function(
 /// §3.3 and §5, "Passo 2"). Only debts and credits have it.
 ///
 /// "Continuar" always reads the same: the description is optional. Tapping a
-/// favorite continues at once. While the favorites are being edited, the
-/// field and "Continuar" hide, and back leaves the editing first.
+/// favorite puts its text in the field, focused, with the cursor at the end
+/// and the keyboard open, so the user can go on typing; "Continuar" moves on
+/// (#88). While the favorites are being edited, the field and "Continuar"
+/// hide, and back leaves the editing first.
 class RecordDescriptionStepPage extends StatefulWidget {
   final RecordDescriptionStepContinued onContinue;
 
@@ -35,10 +37,26 @@ class RecordDescriptionStepPage extends StatefulWidget {
 }
 
 class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
+  /// The field's text. Typing flows from it to the bloc; the bloc's state
+  /// writes to it only when a favorite is tapped ([_fillWith]), so what the
+  /// user types is never written over.
+  late final TextEditingController _descriptionController;
   final _descriptionFocusNode = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    final description = context
+        .read<RecordDescriptionStepBloc>()
+        .state
+        .description
+        .value;
+    _descriptionController = TextEditingController(text: description);
+  }
+
+  @override
   void dispose() {
+    _descriptionController.dispose();
     _descriptionFocusNode.dispose();
     super.dispose();
   }
@@ -52,6 +70,9 @@ class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
     } else if (state.status == FormStatus.error) {
       _descriptionFocusNode.requestFocus();
     }
+
+    final picked = state.pickedFavorite;
+    if (picked != null) _fillWith(picked.description);
 
     final change = state.favoriteChange;
     if (change != null) {
@@ -81,6 +102,16 @@ class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
         },
       );
     }
+  }
+
+  /// A tapped favorite's [text] replaces the field's, ready for more: the
+  /// cursor at the end, and the focus, which opens the keyboard.
+  void _fillWith(String text) {
+    _descriptionController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _descriptionFocusNode.requestFocus();
   }
 
   void _showSnackBar(
@@ -118,6 +149,7 @@ class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
     return BlocConsumer<RecordDescriptionStepBloc, RecordDescriptionStepState>(
       listenWhen: (previous, current) =>
           previous.status != current.status ||
+          previous.pickedFavorite != current.pickedFavorite ||
           previous.favoriteChange != current.favoriteChange ||
           previous.favoriteChangeError != current.favoriteChangeError,
       listener: _listen,
@@ -148,6 +180,7 @@ class _RecordDescriptionStepPageState extends State<RecordDescriptionStepPage> {
                 Expanded(
                   child: RecordDescriptionStepBody(
                     state: state,
+                    descriptionController: _descriptionController,
                     descriptionFocusNode: _descriptionFocusNode,
                   ),
                 ),
