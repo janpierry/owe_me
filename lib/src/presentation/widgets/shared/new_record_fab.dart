@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_radii.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 
 /// The floating "Anotar" button: the app's main action, bottom right, in the
@@ -18,6 +19,11 @@ class NewRecordFab extends StatelessWidget {
   /// area, as drawn.
   static const FloatingActionButtonLocation location =
       _EndFloatAtScreenMargin();
+
+  /// Room to leave under the last item of a scrolling list, so the button
+  /// never covers it when the list is scrolled to the end: the button, its
+  /// 16 px margin and 16 px of air between them. Add the bottom safe area.
+  static const double clearance = OweMeSizes.fab + 2 * OweMeSpacing.s16;
 
   @override
   Widget build(BuildContext context) {

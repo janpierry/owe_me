@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/containers/debtor_container.dart';
 import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_info_review_container.dart';
+import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_info_review_container.dart';
+import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
 import 'package:owe_me/src/presentation/models/edit_person_result.dart';
+import 'package:owe_me/src/presentation/navigation/record_flow.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
+import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 
+/// A person's page: their balance, their history by month, and "Anotar"
+/// with them preselected (`docs/design/proposta.md` §3.1 and §5, "Pessoa").
 class DebtorPage extends StatelessWidget {
   final Debtor debtor;
 
@@ -16,9 +25,7 @@ class DebtorPage extends StatelessWidget {
   void _listen(BuildContext context, DebtorState state) {
     if (state is DebtorRemoveMonetaryRecordSuccess) {
       _refreshHomeAndDebtorPages(context, state.updatedDebtor);
-      _showDebtorMonetaryRecordRemovedSnackbar(context);
-    } else if (state is DebtorMonetaryRecordHistoryError) {
-      _showErrorSnackbar(context, state.message);
+      _showSnackbar(context, 'Anotação excluída');
     } else if (state is DebtorRemoveMonetaryRecordError) {
       _showErrorSnackbar(context, state.message);
     }
@@ -39,6 +46,45 @@ class DebtorPage extends StatelessWidget {
       case null:
         break;
     }
+  }
+
+  /// Opens the review of [record], prefilled, to edit it: the user changes
+  /// only what they need through its pencils, then saves. The redesigned
+  /// edit (#61) replaces this review.
+  void _editRecord(BuildContext context, Debtor person, MonetaryRecord record) {
+    final page = switch (record) {
+      PaymentRecord() => SetPaymentRecordInfoReviewContainer(
+        paymentRecordDraft: PaymentRecordDraft.fromEntity(record),
+        recordDebtor: person,
+        paymentRecordToEdit: record,
+        fromDebtorPage: true,
+      ),
+      OweRecord() => SetOweRecordInfoReviewContainer(
+        oweRecordDraft: OweRecordDraft.fromEntity(record),
+        recordDebtor: person,
+        oweRecordToEdit: record,
+        fromDebtorPage: true,
+      ),
+    };
+    Navigator.of(context).push(MaterialPageRoute(builder: (context) => page));
+  }
+
+  /// Asks before removing [record]. Until #61 brings "Desfazer", removing is
+  /// final, so it stays behind a long press and this dialog.
+  Future<void> _confirmRecordRemoval(
+    BuildContext context,
+    MonetaryRecord record,
+  ) {
+    final bloc = context.read<DebtorBloc>();
+    return showDialog(
+      context: context,
+      builder: (context) => RemoveDebtorMonetaryRecordConfirmationDialog(
+        monetaryRecord: record,
+        onRemoveMonetaryRecordPressed: () => bloc.add(
+          DebtorRemoveMonetaryRecordRequested(monetaryRecord: record),
+        ),
+      ),
+    );
   }
 
   void _showSnackbar(BuildContext context, String message) {
@@ -63,10 +109,6 @@ class DebtorPage extends StatelessWidget {
     );
   }
 
-  void _showDebtorMonetaryRecordRemovedSnackbar(BuildContext context) {
-    _showSnackbar(context, 'Registro removido com sucesso');
-  }
-
   void _showErrorSnackbar(BuildContext context, String message) {
     //TODO adapt this
     _showSnackbar(context, 'Erro: $message');
@@ -79,9 +121,15 @@ class DebtorPage extends StatelessWidget {
       buildWhen: (previous, current) => current is DebtorPageState,
       builder: (context, state) {
         if (state is DebtorPageLoaded) {
+          final person = state.debtor;
           return DebtorBody(
-            debtor: state.debtor,
-            onEditPersonPressed: () => _editPerson(context, state.debtor),
+            debtor: person,
+            onEditPersonPressed: () => _editPerson(context, person),
+            onNewRecordPressed: () =>
+                RecordFlow.start(context, debtor: person, fromDebtorPage: true),
+            onRecordTap: (record) => _editRecord(context, person, record),
+            onRecordLongPress: (record) =>
+                _confirmRecordRemoval(context, record),
           );
         }
         return const Scaffold(body: Center(child: CircularProgressIndicator()));

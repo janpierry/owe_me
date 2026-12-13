@@ -21,6 +21,7 @@ import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_rec
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/edit_person/edit_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
@@ -34,11 +35,14 @@ import 'package:owe_me/src/presentation/pages/debtor_page.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
-import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_monetary_record_history/debtor_monetary_record_list_item/debtor_monetary_record_list_item.dart';
+import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_month.dart';
+import 'package:owe_me/src/presentation/widgets/debtor_page/person_balance_card.dart';
+import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
+import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
@@ -86,6 +90,7 @@ void main() {
   // Stands in for the debtor's records in the database.
   late List<MonetaryRecord> storedRecords;
   late MockEditMonetaryRecordAndUpdateDebtor editMonetaryRecord;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeMonetaryRecord;
 
   setUpAll(() {
     registerFallbackValue(Debtor.create(nickname: 'Fallback').asRight());
@@ -136,6 +141,24 @@ void main() {
       ),
     ).thenAnswer((_) async => Right(storedDebtor));
 
+    removeMonetaryRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
+    when(
+      () => removeMonetaryRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      storedRecords = [...storedRecords]..remove(record);
+      storedDebtor = Debtor.create(
+        id: storedDebtor.id,
+        nickname: storedDebtor.nickname,
+        totalDebt: record.revertAmountFromTotalDebt(storedDebtor.totalDebt),
+      ).asRight();
+      return Right(storedDebtor);
+    });
+
     getIt
       ..registerFactory<HomeDebtorsBloc>(
         () => HomeDebtorsBloc(loadDebtors: loadDebtors),
@@ -143,8 +166,7 @@ void main() {
       ..registerFactory<DebtorBloc>(
         () => DebtorBloc(
           loadDebtorMonetaryRecordHistory: loadHistory,
-          removeMonetaryRecordAndUpdateDebtor:
-              MockRemoveMonetaryRecordAndUpdateDebtor(),
+          removeMonetaryRecordAndUpdateDebtor: removeMonetaryRecord,
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
@@ -180,13 +202,6 @@ void main() {
 
   /// Starts the app on Home and opens Ana's page, the way the user gets there.
   Future<void> openAnasPage(WidgetTester tester) async {
-    // The test font draws every glyph 1em wide, so the quick action labels
-    // ("Pagamento") wrap and overflow their fixed-height button. They fit on
-    // one line with real fonts; shrink the text so layout errors don't drown
-    // out these tests.
-    tester.platformDispatcher.textScaleFactorTestValue = 0.75;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
     await tester.pumpWidget(
       MaterialApp(theme: OweMeTheme.light, home: const HomeContainer()),
     );
@@ -195,19 +210,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Opens the menu of the (only) record in the history and picks [option].
-  Future<void> chooseRecordMenuOption(
-    WidgetTester tester,
-    String option,
-  ) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(DebtorMonetaryRecordListItem),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(option));
+  /// Opens the record titled [title] from the history, expanding its month
+  /// first when it is an older, collapsed one.
+  Future<void> openRecord(WidgetTester tester, String title) async {
+    if (find.text(title).evaluate().isEmpty) {
+      await tester.tap(find.byType(HistoryCollapsedMonth).first);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text(title));
     await tester.pumpAndSettle();
   }
 
@@ -323,7 +333,7 @@ void main() {
       (tester) async {
         await openAnasPage(tester);
 
-        await chooseRecordMenuOption(tester, 'Editar débito');
+        await openRecord(tester, 'Almoço');
 
         expect(find.text('Confira as Informações'), findsOneWidget);
         expect(find.text('Ana tem este débito com você'), findsOneWidget);
@@ -385,7 +395,7 @@ void main() {
       'amount comes back to the review',
       (tester) async {
         await openAnasPage(tester);
-        await chooseRecordMenuOption(tester, 'Editar débito');
+        await openRecord(tester, 'Almoço');
 
         await tester.tap(pencilOfRow('Valor: ${currency(2500)}'));
         await tester.pumpAndSettle();
@@ -438,7 +448,7 @@ void main() {
       'and saves nothing',
       (tester) async {
         await openAnasPage(tester);
-        await chooseRecordMenuOption(tester, 'Editar débito');
+        await openRecord(tester, 'Almoço');
 
         // Edit a field first, so the review was replaced once on the way.
         await tester.tap(pencilOfRow('Data: 10/01/2025'));
@@ -475,7 +485,7 @@ void main() {
       (tester) async {
         await openAnasPage(tester);
 
-        await chooseRecordMenuOption(tester, 'Editar pagamento');
+        await openRecord(tester, 'Me pagou');
 
         expect(find.text('Confira as Informações'), findsOneWidget);
         expect(find.text('Quem te pagou: Ana'), findsOneWidget);
@@ -529,7 +539,7 @@ void main() {
       'and saves nothing',
       (tester) async {
         await openAnasPage(tester);
-        await chooseRecordMenuOption(tester, 'Editar pagamento');
+        await openRecord(tester, 'Me pagou');
 
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -546,24 +556,203 @@ void main() {
     );
   });
 
-  group('Creating a debt', () {
+  group('The page', () {
+    testWidgets('shows the balance as a sentence, and no quick actions', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+
+      expect(find.byType(PersonBalanceCard), findsOneWidget);
+      expect(find.text('Ana te deve'), findsOneWidget);
+      expect(find.text('Histórico'), findsOneWidget);
+      for (final oldAction in ['Pagamento', 'Crédito', 'Débito']) {
+        expect(find.text(oldAction), findsNothing);
+      }
+    });
+  });
+
+  group('The history', () {
+    final now = DateTime.now();
+    var nextId = 100;
+
+    OweRecord debt(String description, DateTime date) => OweRecord.create(
+      id: nextId++,
+      amount: RecordAmount.create(const Money(cents: 1000)).asRight(),
+      description: description,
+      date: date,
+      oweType: OweType.debt,
+    ).asRight();
+
+    // Day 1, so it is never after today.
+    final thisMonth = DateTime(now.year, now.month, 1);
+    final lastMonth = DateTime(now.year, now.month - 1, 5);
+    final threeMonthsAgo = DateTime(now.year, now.month - 3, 5);
+
     testWidgets(
-      'the "Débito" quick action opens the first step on "Me deve", with Ana '
-      'chosen',
+      'groups the records by month: this month and the last are open, an '
+      'older one is a collapsed row',
       (tester) async {
+        storedRecords = [
+          debt('Cinema', thisMonth),
+          debt('Pizza', lastMonth),
+          debt('Ingresso', threeMonthsAgo),
+        ];
         await openAnasPage(tester);
 
-        await tester.tap(find.text('Débito'));
-        await tester.pumpAndSettle();
-
-        expect(find.byType(RecordValueStepPage), findsOneWidget);
-        expect(find.text('Nova anotação'), findsOneWidget);
-        expect(find.text('Quem te deve?'), findsOneWidget);
-        final step = tester.element(find.byType(RecordValueStepPage));
-        final state = BlocProvider.of<RecordValueStepBloc>(step).state;
-        expect(state.kind, RecordKind.theyOweMe);
-        expect(state.selectedDebtor, storedDebtor);
+        final headers = tester
+            .widgetList<HistoryMonthHeader>(find.byType(HistoryMonthHeader))
+            .map((header) => header.summary.month);
+        expect(headers, [
+          YearMonth.fromDate(thisMonth),
+          YearMonth.fromDate(lastMonth),
+        ]);
+        expect(find.text('Cinema'), findsOneWidget);
+        expect(find.text('Pizza'), findsOneWidget);
+        final collapsed = tester.widget<HistoryCollapsedMonth>(
+          find.byType(HistoryCollapsedMonth),
+        );
+        expect(collapsed.summary.month, YearMonth.fromDate(threeMonthsAgo));
+        expect(find.text('Ingresso'), findsNothing);
       },
     );
+
+    testWidgets(
+      'tapping a collapsed month shows its records, and tapping its header '
+      'hides them again',
+      (tester) async {
+        storedRecords = [
+          debt('Cinema', thisMonth),
+          debt('Ingresso', threeMonthsAgo),
+        ];
+        await openAnasPage(tester);
+
+        await tester.tap(find.byType(HistoryCollapsedMonth));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Ingresso'), findsOneWidget);
+        expect(find.byType(HistoryCollapsedMonth), findsNothing);
+        expect(find.byType(HistoryMonthHeader), findsNWidgets(2));
+
+        await tester.tap(find.byIcon(Icons.expand_less));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Ingresso'), findsNothing);
+        expect(find.byType(HistoryCollapsedMonth), findsOneWidget);
+      },
+    );
+
+    testWidgets('with no records, says nothing was noted with Ana', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+
+      expect(find.text('Nada anotado com Ana'), findsOneWidget);
+      expect(
+        find.text('Quando comprar algo para Ana, toque em Anotar.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the rows have no ⋮ menu', (tester) async {
+      storedRecords = [debt('Cinema', thisMonth)];
+      await openAnasPage(tester);
+
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+    });
+
+    // Each glyph of the test font is 1 em wide, so the legacy remove
+    // dialog's buttons overflow their row by a few pixels; with real fonts
+    // they fit. Shrink the text so layout errors don't drown out the tests.
+    void shrinkText(WidgetTester tester) {
+      tester.platformDispatcher.textScaleFactorTestValue = 0.75;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    }
+
+    testWidgets(
+      'long-pressing a record asks before removing it, and confirming '
+      'removes it',
+      (tester) async {
+        shrinkText(tester);
+        final cinema = debt('Cinema', thisMonth);
+        storedRecords = [cinema];
+        await openAnasPage(tester);
+
+        await tester.longPress(find.text('Cinema'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(RemoveDebtorMonetaryRecordConfirmationDialog),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Excluir'));
+        await tester.pumpAndSettle();
+
+        verify(
+          () => removeMonetaryRecord(
+            monetaryRecord: cinema,
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        ).called(1);
+        expect(find.text('Anotação excluída'), findsOneWidget);
+        expect(find.byType(DebtorPage), findsOneWidget);
+        expect(find.text('Cinema'), findsNothing);
+        expect(find.text('Nada anotado com Ana'), findsOneWidget);
+      },
+    );
+
+    testWidgets('cancelling the removal keeps the record', (tester) async {
+      shrinkText(tester);
+      storedRecords = [debt('Cinema', thisMonth)];
+      await openAnasPage(tester);
+
+      await tester.longPress(find.text('Cinema'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      verifyNever(
+        () => removeMonetaryRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      );
+      expect(find.text('Cinema'), findsOneWidget);
+    });
+
+    testWidgets('scrolled to the end, the last row clears "Anotar"', (
+      tester,
+    ) async {
+      storedRecords = [
+        for (var i = 1; i <= 12; i++) debt('Compra $i', thisMonth),
+      ];
+      await openAnasPage(tester);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+      await tester.pumpAndSettle();
+
+      // The rows go newest added first, so "Compra 1" is last.
+      final lastRow = tester.getRect(find.text('Compra 1'));
+      final fab = tester.getRect(find.byType(NewRecordFab));
+      expect(lastRow.bottom, lessThan(fab.top));
+    });
+  });
+
+  group('Anotar', () {
+    testWidgets('opens the first step on "Me deve", with Ana chosen', (
+      tester,
+    ) async {
+      await openAnasPage(tester);
+
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordValueStepPage), findsOneWidget);
+      expect(find.text('Nova anotação'), findsOneWidget);
+      expect(find.text('Quem te deve?'), findsOneWidget);
+      final step = tester.element(find.byType(RecordValueStepPage));
+      final state = BlocProvider.of<RecordValueStepBloc>(step).state;
+      expect(state.kind, RecordKind.theyOweMe);
+      expect(state.selectedDebtor, storedDebtor);
+    });
   });
 }
