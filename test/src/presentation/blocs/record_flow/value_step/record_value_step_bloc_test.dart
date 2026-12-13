@@ -76,6 +76,15 @@ void main() {
     await pumpEventQueue();
   }
 
+  /// Opens the step with nobody chosen: with people, the first one is
+  /// (#88), so only a failed load leaves the person empty.
+  Future<void> openWithNobodyChosen([
+    RecordValueStepSetup setup = const RecordValueStepSetup(),
+  ]) async {
+    when(() => loadDebtors()).thenAnswer((_) async => Left(DefaultFailure()));
+    await openStep(setup);
+  }
+
   group('opening', () {
     test('starts on "Me deve", at zero, with no error shown', () async {
       await openStep();
@@ -102,16 +111,24 @@ void main() {
       expect(bloc.state.amount.isValid, isTrue);
     });
 
-    test(
-      'loads the people, with nobody chosen when there are several',
-      () async {
-        await openStep();
+    test('loads the people and chooses the first one, the first chip, as on '
+        'Home (#88)', () async {
+      await openStep();
 
-        expect(bloc.state.debtorsStatus, FormStatus.success);
-        expect(bloc.state.debtors, [ana, carlos]);
-        expect(bloc.state.selectedDebtor, isNull);
-      },
-    );
+      expect(bloc.state.debtorsStatus, FormStatus.success);
+      expect(bloc.state.debtors, [ana, carlos]);
+      expect(bloc.state.selectedDebtor, ana);
+      expect(bloc.state.showDebtorError, isFalse);
+    });
+
+    test('follows the order the people load in', () async {
+      when(() => loadDebtors())
+          .thenAnswer((_) async => Right([bia, carlos, ana]));
+
+      await openStep();
+
+      expect(bloc.state.selectedDebtor, bia);
+    });
 
     test('chooses the only person when there is just one', () async {
       when(() => loadDebtors()).thenAnswer((_) async => Right([bia]));
@@ -121,11 +138,24 @@ void main() {
       expect(bloc.state.selectedDebtor, bia);
     });
 
-    test('keeps the person it started with, among several', () async {
+    test('keeps the person it started with, among several, rather than the '
+        'first', () async {
       await openStep(RecordValueStepSetup(debtor: carlos));
 
       expect(bloc.state.selectedDebtor, carlos);
     });
+
+    test(
+      'keeps the person the user picked when the people load again',
+      () async {
+        await openStep();
+        await send(RecordValueStepDebtorSelected(debtor: carlos));
+
+        await send(const RecordValueStepLoadDebtorsRequested());
+
+        expect(bloc.state.selectedDebtor, carlos);
+      },
+    );
 
     test(
       'takes the loaded copy of the person it started with, so the balance is '
@@ -146,6 +176,7 @@ void main() {
 
       expect(bloc.state.debtorsStatus, FormStatus.error);
       expect(bloc.state.debtors, isEmpty);
+      expect(bloc.state.selectedDebtor, isNull);
     });
 
     test(
@@ -251,7 +282,7 @@ void main() {
   });
 
   group('choosing a person', () {
-    test('selects the tapped person', () async {
+    test('selects the tapped person instead of the first', () async {
       await openStep();
 
       await send(RecordValueStepDebtorSelected(debtor: carlos));
@@ -308,7 +339,7 @@ void main() {
 
   group('"Continuar"', () {
     test('fails without a person and shows the person error', () async {
-      await openStep(const RecordValueStepSetup(amount: amount));
+      await openWithNobodyChosen(const RecordValueStepSetup(amount: amount));
 
       await send(const RecordValueStepContinueRequested());
 
@@ -332,7 +363,7 @@ void main() {
     });
 
     test('hides the person error once someone is chosen', () async {
-      await openStep(const RecordValueStepSetup(amount: amount));
+      await openWithNobodyChosen(const RecordValueStepSetup(amount: amount));
       await send(const RecordValueStepContinueRequested());
 
       await send(RecordValueStepDebtorSelected(debtor: carlos));
@@ -385,6 +416,7 @@ void main() {
       await openStep();
 
       expect(bloc.state.isFirstRecord, isTrue);
+      expect(bloc.state.selectedDebtor, isNull);
       expect(bloc.state.newPersonName.value, isEmpty);
       expect(bloc.state.newPersonName.showError, isFalse);
     });
@@ -598,9 +630,23 @@ void main() {
       expect(bloc.state.showsWholeBalanceHint, isFalse);
     });
 
+    test('follows the first person, chosen on opening (#88)', () async {
+      await openPayment();
+
+      expect(bloc.state.selectedDebtor, ana);
+      expect(bloc.state.wholeBalance, wholeBalance);
+      expect(bloc.state.showsWholeBalanceHint, isFalse);
+
+      await tapWholeBalance();
+
+      expect(bloc.state.amount.value, wholeBalance);
+    });
+
     test('before a person is chosen, gives way to the hint '
         '(AnotarPagouSemPessoa)', () async {
-      await openPayment();
+      await openWithNobodyChosen(
+        const RecordValueStepSetup(kind: RecordKind.theyPaidMe),
+      );
 
       expect(bloc.state.wholeBalance, isNull);
       expect(bloc.state.showsWholeBalanceHint, isTrue);
@@ -628,7 +674,7 @@ void main() {
     });
 
     test('is not hinted for a debt with no person yet', () async {
-      await openStep();
+      await openWithNobodyChosen();
 
       expect(bloc.state.selectedDebtor, isNull);
       expect(bloc.state.showsWholeBalanceHint, isFalse);

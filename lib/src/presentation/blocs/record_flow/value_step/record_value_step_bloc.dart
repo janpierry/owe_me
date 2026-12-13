@@ -81,12 +81,13 @@ class RecordValueStepBloc
     );
   }
 
-  /// The person to start with: the one the step was opened with, taken from
-  /// [debtors] so its balance is current; otherwise the only person, if
-  /// there is just one (#46).
+  /// The person to start with, taken from [debtors] so their balance is
+  /// current: the one already selected (the step was opened with them, or the
+  /// user picked them before a reload); otherwise the first person, the first
+  /// chip, in the order of the Home list (#88).
   Debtor? _preselect(List<Debtor> debtors, Debtor? current) {
     if (current != null) return _findById(debtors, current);
-    return debtors.length == 1 ? debtors.single : null;
+    return debtors.firstOrNull;
   }
 
   Debtor? _findById(List<Debtor> debtors, Debtor debtor) {
