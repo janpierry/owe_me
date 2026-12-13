@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
@@ -93,6 +94,7 @@ void main() {
   late MockAddMonetaryRecordAndUpdateDebtor addRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editRecord;
   late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
+  late MockLoadDebtorFavoriteDebts loadFavoriteDebts;
 
   /// What the flow completed with, once it closed.
   late List<RecordFlowResult?> results;
@@ -151,7 +153,7 @@ void main() {
 
     final loadDebtors = MockLoadDebtors();
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana, bia]));
-    final loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
+    loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
     when(() => loadFavoriteDebts(any()))
         .thenAnswer((_) async => const Right([]));
     final loadLastPaymentMethod = MockLoadLastPaymentMethod();
@@ -325,6 +327,52 @@ void main() {
         expect(next.setup.isEditingRecord, isFalse);
       },
     );
+
+    testWidgets('from Home, the first step comes with the first person, whom '
+        '"Continuar" takes on (#88)', (tester) async {
+      await openFrom(tester, (context) => RecordFlow.start(context));
+
+      await typeAmount(tester, '3200');
+      await tapContinue(tester);
+
+      final next = tester.widget<RecordDescriptionStepContainer>(
+        find.byType(RecordDescriptionStepContainer),
+      );
+      expect(next.setup.debtor, ana);
+    });
+
+    testWidgets('a tapped favorite stays on the description step, and '
+        '"Continuar" takes it, with what was typed after it, to the review '
+        '(#88)', (tester) async {
+      final almoco = FavoriteDescription.create(
+        id: 1,
+        description: 'Almoço',
+        favoriteType: OweType.debt,
+      ).asRight();
+      when(() => loadFavoriteDebts(any()))
+          .thenAnswer((_) async => Right([almoco]));
+      await openFrom(
+        tester,
+        (context) => RecordFlow.start(context, debtor: ana),
+      );
+      await typeAmount(tester, '3200');
+      await tapContinue(tester);
+
+      await tester.tap(find.text('Almoço'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecordDescriptionStepPage), findsOneWidget);
+      expect(find.byType(RecordReviewStepPage), findsNothing);
+
+      await typeDescription(tester, 'Almoço com a Ana');
+      await tapContinue(tester);
+
+      final next = tester.widget<RecordReviewStepContainer>(
+        find.byType(RecordReviewStepContainer),
+      );
+      final draft = next.setup.draft as OweRecordDraft;
+      expect(draft.description, 'Almoço com a Ana');
+    });
 
     testWidgets(
       '"Me pagou" skips the description: "Continuar" goes straight to the '
