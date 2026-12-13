@@ -1,8 +1,10 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
@@ -21,12 +23,16 @@ import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/set_owe_record/info_review/set_owe_record_info_review_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/set_payment_record/info_review/set_payment_record_info_review_bloc.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/debtor_page.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
-import 'package:owe_me/src/presentation/pages/set_owe_record/set_owe_record_amount_step_page.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_monetary_record_history/debtor_monetary_record_list_item/debtor_monetary_record_list_item.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_date_picker.dart';
@@ -128,6 +134,13 @@ void main() {
               MockRemoveMonetaryRecordAndUpdateDebtor(),
         ),
       )
+      ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: MockAddDebtor(),
+        ),
+      )
       ..registerFactory<SetOweRecordInfoReviewBloc>(
         () => SetOweRecordInfoReviewBloc(
           addMonetaryRecordAndUpdateDebtor:
@@ -155,7 +168,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 0.75;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const MaterialApp(home: HomeContainer()));
+    await tester.pumpWidget(
+      MaterialApp(theme: OweMeTheme.light, home: const HomeContainer()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ana'));
     await tester.pumpAndSettle();
@@ -276,6 +291,59 @@ void main() {
     );
 
     testWidgets(
+      'the amount pencil opens the first step with Ana fixed, and the new '
+      'amount comes back to the review',
+      (tester) async {
+        await openAnasPage(tester);
+        await chooseRecordMenuOption(tester, 'Editar débito');
+
+        await tester.tap(pencilOfRow('Valor: ${currency(2500)}'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Editar anotação'), findsOneWidget);
+        expect(find.text('Quem te deve?'), findsOneWidget);
+        expect(find.text('Ana'), findsOneWidget);
+        expect(find.text('Nova pessoa'), findsNothing);
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(RecordAmountField),
+            matching: find.byType(TextField),
+          ),
+          '3200',
+        );
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Confira as Informações'), findsOneWidget);
+        expect(find.text('Valor: ${currency(3200)}'), findsOneWidget);
+        expect(find.text('Descrição: Almoço'), findsOneWidget);
+        expect(find.text('Data: 10/01/2025'), findsOneWidget);
+
+        await tester.tap(find.text('Salvar alterações'));
+        await tester.pumpAndSettle();
+
+        final savedRecord = verify(
+          () => editMonetaryRecord(
+            newMonetaryRecord: captureAny(named: 'newMonetaryRecord'),
+            oldMonetaryRecord: any(
+              named: 'oldMonetaryRecord',
+              that: equals(lunchDebt),
+            ),
+            recordDebtor: any(named: 'recordDebtor'),
+          ),
+        ).captured.single;
+        expect(
+          savedRecord,
+          lunchDebt
+              .copyWith(
+                amount: RecordAmount.create(const Money(cents: 3200)).asRight(),
+              )
+              .asRight(),
+        );
+      },
+    );
+
+    testWidgets(
       'going back from the review without saving returns to the debtor page '
       'and saves nothing',
       (tester) async {
@@ -389,16 +457,23 @@ void main() {
   });
 
   group('Creating a debt', () {
-    testWidgets('the "Débito" quick action still starts at the amount step', (
-      tester,
-    ) async {
-      await openAnasPage(tester);
+    testWidgets(
+      'the "Débito" quick action opens the first step on "Me deve", with Ana '
+      'chosen',
+      (tester) async {
+        await openAnasPage(tester);
 
-      await tester.tap(find.text('Débito'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Débito'));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(SetOweRecordAmountStepPage), findsOneWidget);
-      expect(find.text('Informe o Valor'), findsOneWidget);
-    });
+        expect(find.byType(RecordValueStepPage), findsOneWidget);
+        expect(find.text('Nova anotação'), findsOneWidget);
+        expect(find.text('Quem te deve?'), findsOneWidget);
+        final step = tester.element(find.byType(RecordValueStepPage));
+        final state = BlocProvider.of<RecordValueStepBloc>(step).state;
+        expect(state.kind, RecordKind.theyOweMe);
+        expect(state.selectedDebtor, storedDebtor);
+      },
+    );
   });
 }
