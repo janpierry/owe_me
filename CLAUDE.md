@@ -103,7 +103,8 @@ lib/src/
   from `OweMeSpacing` and `OweMeRadii`; never hardcode a color. Amounts use
   `MoneyText`, people `PersonAvatar`, record types `RecordKind`.
 - **Persistence:** `sqflite`. `data/models/` `Model` base class with `toMap()` /
-  `tableName`; `adapters/` convert between models and domain entities.
+  `tableName`; `adapters/` convert between models and domain entities. The schema
+  and its versioned upgrade steps live in `OweMeSchema`.
 
 ## Conventions
 
@@ -162,9 +163,11 @@ These are real items in the codebase (good candidates for paired tasks):
   everything → `DefaultFailure` (several `//TODO: handle specific Failures`): they
   should map specific sqflite exceptions to domain failures.
 - `DebtorIdNotFoundFailure` is marked for renaming to something more specific.
-- No DB migration strategy yet (schema version hardcoded to 1). With no users yet,
-  schema changes go straight into the create script; 2.0.0 changed it, so coming from
-  1.0.0 needs a fresh install.
+- **The app has real data in daily use** (the owner's iPhone), so a schema change
+  must keep it: bump `OweMeSchema.version` and add an upgrade step in
+  `data/data_sources/owe_me_schema.dart` (version 1 = MVP 1.0.0, 2 = recurrences).
+  Never edit a step that already shipped, and check the upgrade end to end (install
+  the previous version, add data, install the new one over it).
 
 ## Owner notes
 
