@@ -20,6 +20,7 @@ import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
@@ -31,7 +32,6 @@ import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dar
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
-import 'package:owe_me/src/presentation/blocs/set_payment_record/info_review/set_payment_record_info_review_bloc.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
@@ -41,6 +41,7 @@ import 'package:owe_me/src/presentation/models/record_flow/record_value_step_set
 import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_review_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_date_chips.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_payment_method_buttons.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/review_step/record_review_value_row.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
@@ -50,12 +51,12 @@ import 'package:owe_me/src/presentation/pages/debtor_page.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_type_buttons.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_month.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/person_balance_card.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/remove_debtor_monetary_record_confirmation_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/delete_person_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/edit_person_sheet.dart';
-import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
@@ -89,6 +90,8 @@ class MockLoadDebtorFavoriteCredits extends Mock
 
 class MockAddFavoriteDescription extends Mock
     implements AddFavoriteDescription {}
+
+class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 
 class MockRemoveFavoriteDescription extends Mock
     implements RemoveFavoriteDescription {}
@@ -198,6 +201,10 @@ void main() {
     when(() => loadFavoriteDebts(any()))
         .thenAnswer((_) async => const Right([]));
 
+    final loadLastPaymentMethod = MockLoadLastPaymentMethod();
+    when(() => loadLastPaymentMethod())
+        .thenAnswer((_) async => const Right(PaymentMethod.cash));
+
     removeMonetaryRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     when(
       () => removeMonetaryRecord(
@@ -264,13 +271,7 @@ void main() {
           loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
           addFavoriteDescription: MockAddFavoriteDescription(),
           removeFavoriteDescription: MockRemoveFavoriteDescription(),
-        ),
-      )
-      ..registerFactory<SetPaymentRecordInfoReviewBloc>(
-        () => SetPaymentRecordInfoReviewBloc(
-          addMonetaryRecordAndUpdateDebtor:
-              MockAddMonetaryRecordAndUpdateDebtor(),
-          editMonetaryRecordAndUpdateDebtor: editMonetaryRecord,
+          loadLastPaymentMethod: loadLastPaymentMethod,
         ),
       );
   });
@@ -302,12 +303,6 @@ void main() {
     await tester.tap(find.text(title));
     await tester.pumpAndSettle();
   }
-
-  /// The pencil on the review card row that reads [rowText].
-  Finder pencilOfRow(String rowText) => find.descendant(
-    of: find.ancestor(of: find.text(rowText), matching: find.byType(Row)).first,
-    matching: find.byIcon(Icons.edit),
-  );
 
   String currency(int cents) =>
       MoneyFormatter.toStringCurrency(Money(cents: cents));
@@ -576,32 +571,77 @@ void main() {
     setUp(() => storedRecords = [pixPayment]);
 
     testWidgets(
-      'opens on the review with the record, and changing only the amount '
-      'saves the record with only the amount changed',
+      'tapping the row opens step 3 in edit mode, with its method and date; '
+      'the amount changes in step 1, the method on the review, and "Salvar" '
+      'saves them back on the page',
       (tester) async {
         await openAnasPage(tester);
 
         await openRecord(tester, 'Me pagou');
 
-        expect(find.text('Confira as Informações'), findsOneWidget);
-        expect(find.text('Quem te pagou: Ana'), findsOneWidget);
-        expect(find.text('Valor: ${currency(1000)}'), findsOneWidget);
-        expect(find.text('Método de pagamento: Pix'), findsOneWidget);
-        expect(find.text('Data: 10/01/2025'), findsOneWidget);
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        expect(find.text('Editar anotação'), findsOneWidget);
+        expect(find.text('Salvar'), findsOneWidget);
+        final valueRow = find.byType(RecordReviewValueRow);
+        expect(
+          find.descendant(of: valueRow, matching: find.text('Me pagou')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: valueRow,
+            matching: find.text(currency(1000), findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<RecordPaymentMethodButtons>(
+                find.byType(RecordPaymentMethodButtons),
+              )
+              .selected,
+          PaymentMethod.pix,
+        );
+        expect(
+          tester.widget<RecordDateChips>(find.byType(RecordDateChips)).selected,
+          RecordDateOption.other,
+        );
 
-        await tester.tap(pencilOfRow('Valor: ${currency(1000)}'));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(OweMeAmountTextFormField), '5000');
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Salvar alterações'));
+        await tester.tap(valueRow);
         await tester.pumpAndSettle();
 
-        expect(find.text('Confira as Informações'), findsOneWidget);
-        expect(find.text('Valor: ${currency(5000)}'), findsOneWidget);
-        expect(find.text('Método de pagamento: Pix'), findsOneWidget);
-        expect(find.text('Data: 10/01/2025'), findsOneWidget);
+        expect(find.text('Editar anotação'), findsOneWidget);
+        expect(find.text('Quem te pagou?'), findsOneWidget);
+        expect(find.text('Nova pessoa'), findsNothing);
+        // A saved payment can't become a debt (§7.3).
+        expect(
+          tester
+              .widget<RecordTypeButtons>(find.byType(RecordTypeButtons))
+              .enabled,
+          {RecordKind.theyPaidMe},
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(RecordAmountField),
+            matching: find.byType(TextField),
+          ),
+          '5000',
+        );
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Salvar alterações'));
+        expect(find.byType(RecordReviewStepPage), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(RecordReviewValueRow),
+            matching: find.text(currency(5000), findRichText: true),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Dinheiro'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Salvar'));
         await tester.pumpAndSettle();
 
         final savedRecord = verify(
@@ -618,12 +658,20 @@ void main() {
           savedRecord,
           pixPayment.copyWith(
             amount: RecordAmount.create(const Money(cents: 5000)).asRight(),
+            paymentMethod: PaymentMethod.cash,
           ),
         );
 
-        // Same landing as before: the debtor page on top of a fresh Home.
-        expect(find.text('Pagamento atualizado com sucesso.'), findsOneWidget);
+        // R\$ 10,00 + R\$ 10,00 − R\$ 50,00: you now owe Ana R\$ 30,00.
+        expect(find.byType(RecordReviewStepPage), findsNothing);
         expect(find.byType(DebtorPage), findsOneWidget);
+        expect(
+          find.text('Anotação salva: pagamento de ${currency(5000)}'),
+          findsOneWidget,
+        );
+        expect(storedDebtor.totalDebt, const Money(cents: -3000));
+        expect(find.text('Você deve para Ana'), findsOneWidget);
+        expect(balance(3000), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.byType(HomePage), findsOneWidget);
@@ -636,8 +684,10 @@ void main() {
       (tester) async {
         await openAnasPage(tester);
         await openRecord(tester, 'Me pagou');
+        await tester.tap(find.text('Dinheiro'));
+        await tester.pumpAndSettle();
 
-        await tester.pageBack();
+        await tester.tap(find.byTooltip('Voltar'));
         await tester.pumpAndSettle();
 
         expect(find.byType(DebtorPage), findsOneWidget);

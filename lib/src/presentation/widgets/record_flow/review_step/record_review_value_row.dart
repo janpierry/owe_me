@@ -17,6 +17,11 @@ class RecordReviewValueRow extends StatelessWidget {
   final String nickname;
   final RecordKind kind;
   final Money amount;
+
+  /// A line under the amount: "Saldo inteiro" when a payment settles the
+  /// balance (`AnotarResumoPagou`).
+  final String? note;
+
   final VoidCallback onTap;
 
   const RecordReviewValueRow({
@@ -25,11 +30,13 @@ class RecordReviewValueRow extends StatelessWidget {
     required this.kind,
     required this.amount,
     required this.onTap,
+    this.note,
   });
 
   @override
   Widget build(BuildContext context) {
     final neutral = context.neutralColors;
+    final note = this.note;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -97,6 +104,15 @@ class RecordReviewValueRow extends StatelessWidget {
                     color: kind.moneyColor(context),
                   ),
                 ),
+                if (note != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    note,
+                    style: OweMeTextStyles.secundario.copyWith(
+                      color: neutral.tinta2,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

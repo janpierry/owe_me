@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/domain/validation/failures/nickname_validation_failures.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/containers/new_person_sheet_container.dart';
@@ -11,6 +12,7 @@ import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
 import 'package:owe_me/src/presentation/validation_mappers/nickname_validation_mapper.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/record_choice_chip.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_field_error.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_new_person_field.dart';
@@ -20,6 +22,8 @@ import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_ty
 /// The fields of the record flow's first step, top to bottom: what it was
 /// (the type), how much, and with whom (`AnotarValor`, `AnotarErro`). With
 /// nobody to choose yet, "with whom" is a name to type (`PrimeiraAnotacao`).
+/// A payment adds the "Tudo" chip or its hint by the amount
+/// (`AnotarValorPagou`, `AnotarPagouSemPessoa`).
 class RecordValueStepBody extends StatelessWidget {
   static const _sideMargin = EdgeInsets.symmetric(
     horizontal: OweMeSpacing.screenMargin,
@@ -88,18 +92,24 @@ class RecordValueStepBody extends StatelessWidget {
             child: _Section(
               label: 'Valor',
               error: amountError,
-              child: RecordAmountField(
-                amount: state.amount.value,
-                hasError: amountError != null,
-                focusNode: amountFocusNode,
-                autofocus: true,
-                onChanged: (amount) =>
-                    bloc.add(RecordValueStepAmountChanged(amount: amount)),
-                // In the first record the name comes next; the name's ✓
-                // continues.
-                onSubmitted: state.isFirstRecord
-                    ? newPersonFocusNode.requestFocus
-                    : () => bloc.add(const RecordValueStepContinueRequested()),
+              child: _AmountWithWholeBalance(
+                state: state,
+                field: RecordAmountField(
+                  amount: state.amount.value,
+                  hasError: amountError != null,
+                  focusNode: amountFocusNode,
+                  autofocus: true,
+                  onChanged: (amount) =>
+                      bloc.add(RecordValueStepAmountChanged(amount: amount)),
+                  // In the first record the name comes next; the name's ✓
+                  // continues.
+                  onSubmitted: state.isFirstRecord
+                      ? newPersonFocusNode.requestFocus
+                      : () =>
+                            bloc.add(const RecordValueStepContinueRequested()),
+                ),
+                onWholeBalancePressed: () =>
+                    bloc.add(const RecordValueStepWholeBalanceSelected()),
               ),
             ),
           ),
@@ -168,6 +178,73 @@ class RecordValueStepBody extends StatelessWidget {
       return 'Não foi possível carregar as pessoas.';
     }
     return null;
+  }
+}
+
+/// The amount [field] and, in a payment, what fills in the whole balance
+/// (`docs/design/proposta.md` §3.3):
+/// - the "Tudo: R$ 95,00" chip beside it, once a person who owes you is
+///   chosen (`AnotarValorPagou`);
+/// - before any person is chosen, a line under it saying the chip comes with
+///   them (`AnotarPagouSemPessoa`).
+class _AmountWithWholeBalance extends StatelessWidget {
+  static const String hint =
+      'Escolha quem te pagou: aparece o “Tudo”, que preenche o saldo '
+      'inteiro.';
+
+  final RecordValueStepState state;
+  final Widget field;
+  final VoidCallback onWholeBalancePressed;
+
+  const _AmountWithWholeBalance({
+    required this.state,
+    required this.field,
+    required this.onWholeBalancePressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final wholeBalance = state.wholeBalance;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The field keeps its place in the tree as the chip comes and goes,
+        // so it keeps its text and the keyboard.
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            // The chip sits on the field's underline.
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: field),
+              if (wholeBalance != null) ...[
+                const SizedBox(width: OweMeSpacing.s12),
+                ConstrainedBox(
+                  // A huge balance ends in "…" before it squeezes the field.
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth / 2,
+                  ),
+                  child: RecordChoiceChip(
+                    label:
+                        'Tudo: ${MoneyFormatter.toStringCurrency(wholeBalance)}',
+                    isSelected: state.isWholeBalance,
+                    onTap: onWholeBalancePressed,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (state.showsWholeBalanceHint) ...[
+          const SizedBox(height: 6),
+          Text(
+            hint,
+            style: OweMeTextStyles.secundario.copyWith(
+              color: context.neutralColors.tinta2,
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 

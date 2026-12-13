@@ -12,7 +12,7 @@ final class RecordReviewStepState extends Equatable {
   /// records stay in order; other days are at midnight.
   final DateTime date;
 
-  /// The person's favorites of this type, for the star.
+  /// The person's favorites of this type, for the star. A payment has none.
   final List<FavoriteDescription> favorites;
 
   /// Loading [favorites]: [FormStatus.initial], then [FormStatus.success] or
@@ -60,34 +60,64 @@ final class RecordReviewStepState extends Equatable {
 
   RecordKind get kind => setup.kind;
 
+  bool get isPayment => kind.isPayment;
+
   bool get isEditingRecord => setup.isEditingRecord;
 
-  /// The description, or null when the record has none.
+  Money get amount => setup.draft.amount ?? Money.zero;
+
+  /// The description, or null when the record has none. Payments never
+  /// have one.
   String? get description {
-    final description = setup.draft.description?.trim();
+    final description = switch (setup.draft) {
+      OweRecordDraft(:final description) => description?.trim(),
+      PaymentRecordDraft() => null,
+    };
     return description == null || description.isEmpty ? null : description;
   }
+
+  /// How a payment was paid: the segment that is on. Null for a debt or
+  /// credit, and for a new payment until the last method used is known.
+  PaymentMethod? get paymentMethod => switch (setup.draft) {
+    PaymentRecordDraft(:final paymentMethod) => paymentMethod,
+    OweRecordDraft() => null,
+  };
 
   /// The chip that is on.
   RecordDateOption get dateOption => RecordDateOption.of(date, today: today);
 
-  /// The record as it will be saved. An edit keeps the saved record's id and
-  /// where it came from (its recurrence, if any).
-  Either<Failure, OweRecord> get record {
-    final created = setup.draft.copyWith(date: date).toEntity();
+  /// The record as it will be saved. An edit keeps the saved record's id
+  /// and, for a debt or credit, where it came from (its recurrence, if any).
+  Either<Failure, MonetaryRecord> get record {
     final recordToEdit = setup.recordToEdit;
-    if (recordToEdit == null) return created;
-    return created.fold(
-      (failure) => Left(failure),
-      (record) => recordToEdit.copyWith(
-        amount: record.amount,
-        description: record.description,
-        removeDescription: record.description == null,
-        date: record.date,
-        oweType: record.oweType,
-      ),
-    );
+    switch (setup.draft) {
+      case OweRecordDraft draft:
+        final created = draft.copyWith(date: date).toEntity();
+        if (recordToEdit == null) return created;
+        if (recordToEdit is! OweRecord) return _familyChanged;
+        return created.fold(
+          (failure) => Left(failure),
+          (record) => recordToEdit.copyWith(
+            amount: record.amount,
+            description: record.description,
+            removeDescription: record.description == null,
+            date: record.date,
+            oweType: record.oweType,
+          ),
+        );
+      case PaymentRecordDraft draft:
+        final created = draft.copyWith(date: date).toEntity();
+        if (recordToEdit == null) return created;
+        if (recordToEdit is! PaymentRecord) return _familyChanged;
+        return created.map((record) => record.copyWith(id: recordToEdit.id));
+    }
   }
+
+  /// A saved debt can't become a payment, nor the other way round (§7.3):
+  /// the first step keeps the family when editing.
+  static final Either<Failure, MonetaryRecord> _familyChanged = Left(
+    InvalidDraftFailure('Uma anotação salva não muda de família.'),
+  );
 
   /// The person's balance now and after saving; null if the record isn't
   /// valid.
@@ -99,6 +129,10 @@ final class RecordReviewStepState extends Equatable {
       recordToEdit: setup.recordToEdit,
     ),
   );
+
+  /// A payment that brings the balance to zero: "Saldo inteiro" under its
+  /// amount (`AnotarResumoPagou`).
+  bool get paysWholeBalance => isPayment && balancePreview?.after == Money.zero;
 
   /// The favorite the description already is: the star is filled.
   FavoriteDescription? get matchingFavorite {
@@ -116,6 +150,10 @@ final class RecordReviewStepState extends Equatable {
   /// can't save twice (#23).
   bool get isSaving =>
       saveStatus == FormStatus.loading || saveStatus == FormStatus.success;
+
+  /// "Anotar" is on unless saving, or while a new payment's method is still
+  /// loading.
+  bool get canSave => !isSaving && (!isPayment || paymentMethod != null);
 
   RecordReviewStepState copyWith({
     RecordReviewStepSetup? setup,

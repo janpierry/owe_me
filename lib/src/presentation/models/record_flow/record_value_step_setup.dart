@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 
@@ -35,21 +36,27 @@ final class RecordValueStepSetup extends Equatable {
   /// [RecordValueStepMode.edit].
   final Debtor? debtor;
 
-  /// The amount under review; a new record starts at zero.
+  /// The amount under review; a new record starts at zero, never at the
+  /// balance: "Tudo" fills that in.
   final Money? amount;
+
+  /// In [RecordValueStepMode.edit], the saved record. [debtor]'s balance
+  /// already counts it, so the "Tudo" chip takes it out first.
+  final MonetaryRecord? recordToEdit;
 
   const RecordValueStepSetup({
     this.mode = RecordValueStepMode.create,
     this.kind = RecordKind.initial,
     this.debtor,
     this.amount,
+    this.recordToEdit,
   }) : assert(
          mode != RecordValueStepMode.edit || debtor != null,
          'Editing a saved record needs its person.',
        );
 
   @override
-  List<Object?> get props => [mode, kind, debtor, amount];
+  List<Object?> get props => [mode, kind, debtor, amount, recordToEdit];
 }
 
 /// What the first step hands on when the user taps "Continuar": every field

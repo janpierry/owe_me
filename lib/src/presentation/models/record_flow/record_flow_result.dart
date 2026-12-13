@@ -29,16 +29,22 @@ final class RecordFlowResult extends Equatable {
   /// Ana Paula" (`HomeConfirmado`), without the description when there is
   /// none. An edit reads "Anotação salva: Almoço, R$ 32,00", in the words of
   /// `RegistroExcluido`.
+  ///
+  /// A payment reads "Anotado: pagamento de R$ 95,00 de Ana Paula", or
+  /// "Anotação salva: pagamento de R$ 95,00".
   String get confirmation {
     final amount = MoneyFormatter.toStringCurrency(record.amount.value);
-    final description = switch (record) {
+    final what = switch (record) {
       OweRecord(:final description?) when description.trim().isNotEmpty =>
-        '${description.trim()}, ',
-      _ => '',
+        '${description.trim()}, $amount',
+      OweRecord() => amount,
+      PaymentRecord() => 'pagamento de $amount',
     };
-    return wasEdited
-        ? 'Anotação salva: $description$amount'
-        : 'Anotado: $description$amount para ${debtor.nickname}';
+    if (wasEdited) return 'Anotação salva: $what';
+    return switch (record) {
+      OweRecord() => 'Anotado: $what para ${debtor.nickname}',
+      PaymentRecord() => 'Anotado: $what de ${debtor.nickname}',
+    };
   }
 
   @override

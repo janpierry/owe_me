@@ -14,6 +14,15 @@ final class RecordValueStepState extends Equatable {
 
   final Debtor? selectedDebtor;
 
+  /// In [RecordValueStepMode.edit], the saved record, which the person's
+  /// balance already counts.
+  final MonetaryRecord? recordToEdit;
+
+  /// Whether the amount came from the "Tudo" chip, which then shows on.
+  /// Typing another amount turns it off; choosing another person keeps it
+  /// on, with their balance.
+  final bool isWholeBalance;
+
   /// Whether there was nobody to choose when the people loaded
   /// (`PrimeiraAnotacao`). The chips give way to a field for the new person's
   /// [newPersonName], and "Continuar" saves them.
@@ -41,6 +50,8 @@ final class RecordValueStepState extends Equatable {
     required this.debtors,
     required this.debtorsStatus,
     this.selectedDebtor,
+    this.recordToEdit,
+    this.isWholeBalance = false,
     this.isFirstRecord = false,
     required this.newPersonName,
     this.newPersonSaveFailed = false,
@@ -48,10 +59,12 @@ final class RecordValueStepState extends Equatable {
     this.status = FormStatus.initial,
   });
 
+  /// A new record starts at zero. One under review or edit starts with its
+  /// amount, and with "Tudo" on when that amount is the whole balance.
   factory RecordValueStepState.initial(RecordValueStepSetup setup) {
     final amount = setup.amount ?? Money.zero;
     final canChangePerson = setup.mode.canChangePerson;
-    return RecordValueStepState(
+    final state = RecordValueStepState(
       mode: setup.mode,
       kind: setup.kind,
       amount: ValidatableAmountState(
@@ -62,10 +75,15 @@ final class RecordValueStepState extends Equatable {
       debtors: canChangePerson ? const [] : [setup.debtor!],
       debtorsStatus: canChangePerson ? FormStatus.loading : FormStatus.success,
       selectedDebtor: setup.debtor,
+      recordToEdit: setup.recordToEdit,
       newPersonName: ValidatableNicknameState(
         value: '',
         failure: NicknameRules.validate(''),
       ),
+    );
+    final wholeBalance = state.wholeBalance;
+    return state.copyWith(
+      isWholeBalance: wholeBalance != null && amount == wholeBalance,
     );
   }
 
@@ -79,6 +97,26 @@ final class RecordValueStepState extends Equatable {
   bool get isValid =>
       amount.isValid &&
       (isFirstRecord ? newPersonName.isValid : selectedDebtor != null);
+
+  /// What the "Tudo" chip fills in: in a payment, the whole balance of the
+  /// chosen person, when they owe you (`docs/design/proposta.md` §3.3 and
+  /// §7.3). In an edit, without the saved record, so paying it settles the
+  /// balance. Null hides the chip: no person yet, a balance of zero or one
+  /// you owe, or a debt.
+  Money? get wholeBalance {
+    final debtor = selectedDebtor;
+    if (!kind.isPayment || debtor == null) return null;
+    final balance =
+        recordToEdit?.revertAmountFromTotalDebt(debtor.totalDebt) ??
+        debtor.totalDebt;
+    return balance > Money.zero ? balance : null;
+  }
+
+  /// In a payment with no person chosen yet, a line under the amount says
+  /// the "Tudo" chip comes with them (`AnotarPagouSemPessoa`). Not in the
+  /// first record: its new person owes nothing yet.
+  bool get showsWholeBalanceHint =>
+      kind.isPayment && selectedDebtor == null && !isFirstRecord;
 
   /// What "Continuar" hands on. Only valid when [isValid], and in the first
   /// record once the new person is saved.
@@ -99,6 +137,7 @@ final class RecordValueStepState extends Equatable {
     FormStatus? debtorsStatus,
     Debtor? selectedDebtor,
     bool removeSelectedDebtor = false,
+    bool? isWholeBalance,
     bool? isFirstRecord,
     ValidatableNicknameState? newPersonName,
     bool? newPersonSaveFailed,
@@ -114,6 +153,8 @@ final class RecordValueStepState extends Equatable {
       selectedDebtor: removeSelectedDebtor
           ? null
           : (selectedDebtor ?? this.selectedDebtor),
+      recordToEdit: recordToEdit,
+      isWholeBalance: isWholeBalance ?? this.isWholeBalance,
       isFirstRecord: isFirstRecord ?? this.isFirstRecord,
       newPersonName: newPersonName ?? this.newPersonName,
       newPersonSaveFailed: newPersonSaveFailed ?? this.newPersonSaveFailed,
@@ -130,6 +171,8 @@ final class RecordValueStepState extends Equatable {
     debtors,
     debtorsStatus,
     selectedDebtor,
+    recordToEdit,
+    isWholeBalance,
     isFirstRecord,
     newPersonName,
     newPersonSaveFailed,

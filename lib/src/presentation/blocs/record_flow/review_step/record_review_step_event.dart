@@ -7,11 +7,28 @@ sealed class RecordReviewStepEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// The step opened, or came back from a step that may have changed the
-/// person, the type or the favorites: load the person's favorites of this
-/// type, for the star.
+/// The step opened: load what it starts with. A debt or credit loads the
+/// person's favorites; a new payment, the last method used.
+final class RecordReviewStepOpened extends RecordReviewStepEvent {
+  const RecordReviewStepOpened();
+}
+
+/// The step came back from a step that may have changed the person, the
+/// type or the favorites: load the person's favorites of this type, for the
+/// star. A payment has none.
 final class RecordReviewStepFavoritesRequested extends RecordReviewStepEvent {
   const RecordReviewStepFavoritesRequested();
+}
+
+/// A segment of a payment's "Como": Pix or Dinheiro.
+final class RecordReviewStepPaymentMethodSelected
+    extends RecordReviewStepEvent {
+  final PaymentMethod method;
+
+  const RecordReviewStepPaymentMethodSelected({required this.method});
+
+  @override
+  List<Object?> get props => [method];
 }
 
 /// The "Hoje" or "Ontem" chip. "Outra data" opens the date picker instead,
@@ -46,8 +63,8 @@ final class RecordReviewStepValueChanged extends RecordReviewStepEvent {
   List<Object?> get props => [result];
 }
 
-/// Back from the description step, reached through the description row:
-/// the new [description], or null for none.
+/// Back from the description step of a debt or credit, reached through the
+/// description row: the new [description], or null for none.
 final class RecordReviewStepDescriptionChanged extends RecordReviewStepEvent {
   final String? description;
 

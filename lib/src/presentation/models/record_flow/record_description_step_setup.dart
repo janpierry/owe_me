@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 
 /// What the record flow's description step starts with. Built by

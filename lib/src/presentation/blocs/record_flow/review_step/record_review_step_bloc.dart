@@ -5,16 +5,21 @@ import 'package:dartz/dartz.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
+import 'package:owe_me/src/core/presentation/failures.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/favorite_description.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_date_option.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
@@ -30,15 +35,21 @@ part 'record_review_step_state.dart';
 
 /// The record flow's third step, "Confira": the whole record at once, its
 /// date, and what it does to the person's balance, before saving
-/// (`docs/design/proposta.md` §3.4 and §5, "Passo 3", artboard
-/// `AnotarResumo`).
+/// (`docs/design/proposta.md` §3.4 and §5, "Passo 3", artboards
+/// `AnotarResumo` and `AnotarResumoPagou`).
 ///
-/// The same step edits a saved debt or credit (`EditarRegistro`). The person,
+/// A debt or credit also shows its description, with the favorite star; a
+/// payment shows how it was paid ("Como"), starting on the last method used
+/// (#45). The same step edits a saved record (`EditarRegistro`). The person,
 /// type and amount, and the description, are changed in the first two steps;
 /// the page opens them and reports back here. Where the step leads once
 /// saved is up to its caller (`RecordFlow`).
 class RecordReviewStepBloc
     extends Bloc<RecordReviewStepEvent, RecordReviewStepState> {
+  /// A new payment's method when there is no earlier payment to copy, or it
+  /// can't be read.
+  static const PaymentMethod fallbackPaymentMethod = PaymentMethod.pix;
+
   final AddMonetaryRecordAndUpdateDebtor
   _addMonetaryRecordAndUpdateDebtorUseCase;
   final EditMonetaryRecordAndUpdateDebtor
@@ -47,6 +58,7 @@ class RecordReviewStepBloc
   final LoadDebtorFavoriteCredits _loadDebtorFavoriteCreditsUseCase;
   final AddFavoriteDescription _addFavoriteDescriptionUseCase;
   final RemoveFavoriteDescription _removeFavoriteDescriptionUseCase;
+  final LoadLastPaymentMethod _loadLastPaymentMethodUseCase;
 
   /// The clock for "Hoje" and "Ontem", replaced in tests.
   final DateTime Function() _now;
@@ -60,6 +72,7 @@ class RecordReviewStepBloc
     required LoadDebtorFavoriteCredits loadDebtorFavoriteCredits,
     required AddFavoriteDescription addFavoriteDescription,
     required RemoveFavoriteDescription removeFavoriteDescription,
+    required LoadLastPaymentMethod loadLastPaymentMethod,
     DateTime Function() now = DateTime.now,
   }) : _addMonetaryRecordAndUpdateDebtorUseCase =
            addMonetaryRecordAndUpdateDebtor,
@@ -69,8 +82,10 @@ class RecordReviewStepBloc
        _loadDebtorFavoriteCreditsUseCase = loadDebtorFavoriteCredits,
        _addFavoriteDescriptionUseCase = addFavoriteDescription,
        _removeFavoriteDescriptionUseCase = removeFavoriteDescription,
+       _loadLastPaymentMethodUseCase = loadLastPaymentMethod,
        _now = now,
        super(RecordReviewStepState.initial(setup, now: now())) {
+    on<RecordReviewStepOpened>(_open);
     // A newer request, after the person or type changed, replaces the one in
     // flight, so stale favorites never land.
     on<RecordReviewStepFavoritesRequested>(
@@ -79,6 +94,7 @@ class RecordReviewStepBloc
     );
     on<RecordReviewStepDateOptionSelected>(_selectDateOption);
     on<RecordReviewStepDatePicked>(_pickDate);
+    on<RecordReviewStepPaymentMethodSelected>(_selectPaymentMethod);
     on<RecordReviewStepValueChanged>(_changeValue);
     on<RecordReviewStepDescriptionChanged>(_changeDescription);
     // A second tap while the first is saving would save the text twice.
@@ -88,14 +104,43 @@ class RecordReviewStepBloc
     on<RecordReviewStepSaveRequested>(_save, transformer: droppable());
   }
 
-  OweType get _oweType => state.setup.draft.oweType;
+  /// The type of a debt or credit, which picks its favorites; null for a
+  /// payment, which has none.
+  OweType? get _oweType => switch (state.setup.draft) {
+    OweRecordDraft(:final oweType) => oweType,
+    PaymentRecordDraft() => null,
+  };
+
+  /// A debt or credit loads the person's favorites, for the star. A new
+  /// payment starts on the method of the latest payment, or on
+  /// [fallbackPaymentMethod].
+  FutureOr<void> _open(
+    RecordReviewStepOpened event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    switch (state.setup.draft) {
+      case OweRecordDraft():
+        add(const RecordReviewStepFavoritesRequested());
+      case PaymentRecordDraft(paymentMethod: null):
+        final response = await _loadLastPaymentMethodUseCase();
+        final method = response.fold((failure) => null, (method) => method);
+        // A segment the user tapped meanwhile wins.
+        if (state.paymentMethod != null) return;
+        _setPaymentMethod(method ?? fallbackPaymentMethod, emit);
+      case PaymentRecordDraft():
+        break;
+    }
+  }
 
   FutureOr<void> _loadFavorites(
     RecordReviewStepFavoritesRequested event,
     Emitter<RecordReviewStepState> emit,
   ) async {
+    final oweType = _oweType;
+    if (oweType == null) return;
+
     final debtor = state.debtor;
-    final response = await switch (_oweType) {
+    final response = await switch (oweType) {
       OweType.debt => _loadDebtorFavoriteDebtsUseCase(debtor),
       OweType.credit => _loadDebtorFavoriteCreditsUseCase(debtor),
     };
@@ -154,23 +199,48 @@ class RecordReviewStepBloc
     );
   }
 
+  void _selectPaymentMethod(
+    RecordReviewStepPaymentMethodSelected event,
+    Emitter<RecordReviewStepState> emit,
+  ) => _setPaymentMethod(event.method, emit);
+
+  void _setPaymentMethod(
+    PaymentMethod method,
+    Emitter<RecordReviewStepState> emit,
+  ) {
+    final draft = state.setup.draft;
+    if (draft is! PaymentRecordDraft) return;
+
+    emit(
+      state.copyWith(
+        setup: state.setup.copyWith(
+          draft: draft.copyWith(paymentMethod: method),
+        ),
+      ),
+    );
+  }
+
   void _changeValue(
     RecordReviewStepValueChanged event,
     Emitter<RecordReviewStepState> emit,
   ) {
     final result = event.result;
-    // The first step keeps a review on debts and credits; a payment can't
-    // come back here.
-    final oweType = result.kind.oweType;
-    if (oweType == null) return;
-
     final setup = state.setup;
+    // The first step keeps a review on debts and credits, or on payments,
+    // so the draft stays of its family.
+    final RecordDraft? draft = switch ((setup.draft, result.kind.oweType)) {
+      (OweRecordDraft draft, final OweType oweType) => draft.copyWith(
+        amount: result.amount,
+        oweType: oweType,
+      ),
+      (PaymentRecordDraft draft, null) => draft.copyWith(amount: result.amount),
+      _ => null,
+    };
+    if (draft == null) return;
+
     emit(
       state.copyWith(
-        setup: setup.copyWith(
-          debtor: result.debtor,
-          draft: setup.draft.copyWith(amount: result.amount, oweType: oweType),
-        ),
+        setup: setup.copyWith(debtor: result.debtor, draft: draft),
       ),
     );
     // The favorites are the person's, of this type.
@@ -181,8 +251,10 @@ class RecordReviewStepBloc
     RecordReviewStepDescriptionChanged event,
     Emitter<RecordReviewStepState> emit,
   ) {
-    final description = event.description?.trim();
     final draft = state.setup.draft;
+    if (draft is! OweRecordDraft) return;
+
+    final description = event.description?.trim();
     emit(
       state.copyWith(
         setup: state.setup.copyWith(
@@ -202,14 +274,15 @@ class RecordReviewStepBloc
     Emitter<RecordReviewStepState> emit,
   ) async {
     final description = state.description;
-    if (!state.showsStar || description == null) return;
+    final oweType = _oweType;
+    if (!state.showsStar || description == null || oweType == null) return;
 
     final match = state.matchingFavorite;
     if (match != null) {
       await _remove(match, emit, announce: true);
       return;
     }
-    final saved = await _saveFavorite(description);
+    final saved = await _saveFavorite(description, oweType);
     if (saved == null) return _emitError(FavoriteChangeError.save, emit);
     emit(
       state.copyWith(
@@ -221,10 +294,13 @@ class RecordReviewStepBloc
   }
 
   /// The saved favorite, with its id; null if it could not be saved.
-  Future<FavoriteDescription?> _saveFavorite(String description) async {
+  Future<FavoriteDescription?> _saveFavorite(
+    String description,
+    OweType oweType,
+  ) async {
     final favorite = FavoriteDescription.create(
       description: description,
-      favoriteType: _oweType,
+      favoriteType: oweType,
     );
     return favorite.fold((failure) async => null, (favorite) async {
       final response = await _addFavoriteDescriptionUseCase(
@@ -269,7 +345,10 @@ class RecordReviewStepBloc
       case FavoriteSaved(:final favorite):
         await _remove(favorite, emit, announce: false);
       case FavoriteRemoved(:final favorite, :final index):
-        final saved = await _saveFavorite(favorite.description);
+        final saved = await _saveFavorite(
+          favorite.description,
+          favorite.favoriteType,
+        );
         if (saved == null) return _emitError(FavoriteChangeError.save, emit);
         final favorites = [...state.favorites]
           ..insert(index.clamp(0, state.favorites.length), saved);

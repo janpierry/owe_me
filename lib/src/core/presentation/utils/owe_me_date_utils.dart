@@ -4,10 +4,6 @@ import 'package:owe_me/src/core/presentation/extensions/string_extensions.dart';
 class OweMeDateUtils {
   OweMeDateUtils._();
 
-  static String getFormattedDate(DateTime date) {
-    return DateFormat('dd/MM/yyyy').format(date);
-  }
-
   /// A day in a few words, as the "Outra data" chip shows it once a date is
   /// picked: "Qui, 10 de dez." (`EditarOcorrencia`). A day from a year other
   /// than [today]'s ends with the year: "Sex, 10 de jan. de 2025".
