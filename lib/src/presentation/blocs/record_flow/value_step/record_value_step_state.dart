@@ -22,10 +22,6 @@ final class RecordValueStepState extends Equatable {
   /// [FormStatus.error], then back to [FormStatus.initial].
   final FormStatus status;
 
-  /// The outcome of the last "Nova pessoa": [FormStatus.error] when it could
-  /// not be saved, then back to [FormStatus.initial].
-  final FormStatus addDebtorStatus;
-
   const RecordValueStepState({
     required this.mode,
     required this.kind,
@@ -35,7 +31,6 @@ final class RecordValueStepState extends Equatable {
     this.selectedDebtor,
     this.continueAttempted = false,
     this.status = FormStatus.initial,
-    this.addDebtorStatus = FormStatus.initial,
   });
 
   factory RecordValueStepState.initial(RecordValueStepSetup setup) {
@@ -81,7 +76,6 @@ final class RecordValueStepState extends Equatable {
     bool removeSelectedDebtor = false,
     bool? continueAttempted,
     FormStatus? status,
-    FormStatus? addDebtorStatus,
   }) {
     return RecordValueStepState(
       mode: mode,
@@ -94,7 +88,6 @@ final class RecordValueStepState extends Equatable {
           : (selectedDebtor ?? this.selectedDebtor),
       continueAttempted: continueAttempted ?? this.continueAttempted,
       status: status ?? this.status,
-      addDebtorStatus: addDebtorStatus ?? this.addDebtorStatus,
     );
   }
 
@@ -108,6 +101,5 @@ final class RecordValueStepState extends Equatable {
     selectedDebtor,
     continueAttempted,
     status,
-    addDebtorStatus,
   ];
 }

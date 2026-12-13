@@ -21,11 +21,7 @@ void initMonetaryRecordInjections() {
     // The record flow's first step starts from what opened it, so its bloc
     // takes that setup as a parameter: `inj<RecordValueStepBloc>(param1: …)`.
     ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-      (setup, _) => RecordValueStepBloc(
-        setup: setup,
-        loadDebtors: inj(),
-        addDebtor: inj(),
-      ),
+      (setup, _) => RecordValueStepBloc(setup: setup, loadDebtors: inj()),
     )
     ..registerFactory<SetOweRecordInfoReviewBloc>(
       () => SetOweRecordInfoReviewBloc(

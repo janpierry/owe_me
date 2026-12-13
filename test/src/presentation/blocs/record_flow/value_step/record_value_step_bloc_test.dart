@@ -6,7 +6,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
-import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/validation/failures/amount_validation_failures.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
@@ -16,10 +15,6 @@ import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
-
-class MockAddDebtor extends Mock implements AddDebtor {}
-
-class FakeDebtor extends Fake implements Debtor {}
 
 void main() {
   const amount = Money(cents: 3200);
@@ -32,16 +27,12 @@ void main() {
   final bia = Debtor.create(id: 3, nickname: 'Bia').asRight();
 
   late MockLoadDebtors loadDebtors;
-  late MockAddDebtor addDebtor;
   late RecordValueStepBloc bloc;
   late List<RecordValueStepState> states;
   late StreamSubscription<RecordValueStepState> statesSubscription;
 
-  setUpAll(() => registerFallbackValue(FakeDebtor()));
-
   setUp(() {
     loadDebtors = MockLoadDebtors();
-    addDebtor = MockAddDebtor();
     when(() => loadDebtors()).thenAnswer((_) async => Right([ana, carlos]));
   });
 
@@ -55,11 +46,7 @@ void main() {
   Future<void> openStep([
     RecordValueStepSetup setup = const RecordValueStepSetup(),
   ]) async {
-    bloc = RecordValueStepBloc(
-      setup: setup,
-      loadDebtors: loadDebtors,
-      addDebtor: addDebtor,
-    );
+    bloc = RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors);
     states = [];
     statesSubscription = bloc.stream.listen(states.add);
     bloc.add(const RecordValueStepLoadDebtorsRequested());
@@ -266,38 +253,37 @@ void main() {
   });
 
   group('adding a person', () {
-    test('saves them, reloads the people and selects the new one', () async {
-      when(() => addDebtor(debtor: any(named: 'debtor')))
-          .thenAnswer((_) async => Right(bia));
-      await openStep();
+    test('lists the person the sheet saved and selects them', () async {
+      await openStep(RecordValueStepSetup(debtor: ana));
       when(() => loadDebtors())
           .thenAnswer((_) async => Right([ana, carlos, bia]));
 
-      await send(const RecordValueStepAddDebtorRequested(nickname: 'Bia'));
+      await send(RecordValueStepPersonAdded(debtor: bia));
 
-      final saved =
-          verify(() => addDebtor(debtor: captureAny(named: 'debtor')))
-                  .captured
-                  .single
-              as Debtor;
-      expect(saved.nickname, 'Bia');
-      expect(saved.id, isNull);
       expect(bloc.state.debtors, [ana, carlos, bia]);
       expect(bloc.state.selectedDebtor, bia);
     });
 
-    test('reports a failed save and keeps the selection', () async {
-      when(() => addDebtor(debtor: any(named: 'debtor')))
-          .thenAnswer((_) async => Left(DefaultFailure()));
-      await openStep(RecordValueStepSetup(debtor: ana));
+    test('adds them at the end when the people can not be reloaded', () async {
+      await openStep();
+      when(() => loadDebtors())
+          .thenAnswer((_) async => const Left(DefaultFailure('disk error')));
 
-      await send(const RecordValueStepAddDebtorRequested(nickname: 'Bia'));
+      await send(RecordValueStepPersonAdded(debtor: bia));
 
-      expect(
-        states.map((state) => state.addDebtorStatus),
-        contains(FormStatus.error),
+      expect(bloc.state.debtors, [ana, carlos, bia]);
+      expect(bloc.state.selectedDebtor, bia);
+      expect(bloc.state.debtorsStatus, FormStatus.success);
+    });
+
+    test('is ignored while editing a saved record', () async {
+      await openStep(
+        RecordValueStepSetup(mode: RecordValueStepMode.edit, debtor: ana),
       );
-      expect(bloc.state.addDebtorStatus, FormStatus.initial);
+
+      await send(RecordValueStepPersonAdded(debtor: bia));
+
+      expect(bloc.state.debtors, [ana]);
       expect(bloc.state.selectedDebtor, ana);
     });
   });

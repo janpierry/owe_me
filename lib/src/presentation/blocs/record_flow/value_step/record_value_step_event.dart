@@ -42,14 +42,14 @@ final class RecordValueStepDebtorSelected extends RecordValueStepEvent {
   List<Object?> get props => [debtor];
 }
 
-/// The "Nova pessoa" dialog was confirmed with [nickname].
-final class RecordValueStepAddDebtorRequested extends RecordValueStepEvent {
-  final String nickname;
+/// The "Nova pessoa" sheet saved [debtor]: it joins the chips, selected.
+final class RecordValueStepPersonAdded extends RecordValueStepEvent {
+  final Debtor debtor;
 
-  const RecordValueStepAddDebtorRequested({required this.nickname});
+  const RecordValueStepPersonAdded({required this.debtor});
 
   @override
-  List<Object?> get props => [nickname];
+  List<Object?> get props => [debtor];
 }
 
 /// "Continuar", or the keyboard's ✓.

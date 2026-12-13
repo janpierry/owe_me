@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/containers/debtor_container.dart';
+import 'package:owe_me/src/presentation/containers/edit_person_sheet_container.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
+import 'package:owe_me/src/presentation/models/edit_person_result.dart';
 import 'package:owe_me/src/presentation/widgets/debtor_page/debtor_body.dart';
 
 class DebtorPage extends StatelessWidget {
@@ -12,31 +14,37 @@ class DebtorPage extends StatelessWidget {
   const DebtorPage({super.key, required this.debtor});
 
   void _listen(BuildContext context, DebtorState state) {
-    if (state is DebtorRemoveSuccess) {
-      _showDebtorRemovedSnackbar(context);
-      _navigateToHomePage(context);
-    } else if (state is DebtorEditSuccess) {
-      _refreshHomeAndDebtorPages(context, state.updatedDebtor);
-      _showDebtorEditedSnackbar(context);
-    } else if (state is DebtorRemoveMonetaryRecordSuccess) {
+    if (state is DebtorRemoveMonetaryRecordSuccess) {
       _refreshHomeAndDebtorPages(context, state.updatedDebtor);
       _showDebtorMonetaryRecordRemovedSnackbar(context);
     } else if (state is DebtorMonetaryRecordHistoryError) {
-      _showErrorSnackbar(context, state.message);
-    } else if (state is DebtorEditError) {
-      _showErrorSnackbar(context, state.message);
-    } else if (state is DebtorRemoveError) {
       _showErrorSnackbar(context, state.message);
     } else if (state is DebtorRemoveMonetaryRecordError) {
       _showErrorSnackbar(context, state.message);
     }
   }
 
-  void _showDebtorRemovedSnackbar(BuildContext context) {
-    const snackBar = SnackBar(content: Text('Devedor removido com sucesso'));
+  /// Opens the "Editar pessoa" sheet. A rename rebuilds Home and this page
+  /// with the new nickname; a delete goes back to Home.
+  Future<void> _editPerson(BuildContext context, Debtor person) async {
+    final result = await EditPersonSheetContainer.show(context, person: person);
+    if (!context.mounted) return;
+    switch (result) {
+      case PersonRenamed(person: final renamed):
+        _refreshHomeAndDebtorPages(context, renamed);
+        _showSnackbar(context, 'Pessoa editada com sucesso');
+      case PersonDeleted():
+        _showSnackbar(context, 'Pessoa excluída com sucesso');
+        _navigateToHomePage(context);
+      case null:
+        break;
+    }
+  }
+
+  void _showSnackbar(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _navigateToHomePage(BuildContext context) {
@@ -44,13 +52,6 @@ class DebtorPage extends StatelessWidget {
       MaterialPageRoute(builder: (context) => const HomeContainer()),
       (route) => false,
     );
-  }
-
-  void _showDebtorEditedSnackbar(BuildContext context) {
-    const snackBar = SnackBar(content: Text('Devedor editado com sucesso'));
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
   }
 
   void _refreshHomeAndDebtorPages(BuildContext context, Debtor updatedDebtor) {
@@ -63,20 +64,12 @@ class DebtorPage extends StatelessWidget {
   }
 
   void _showDebtorMonetaryRecordRemovedSnackbar(BuildContext context) {
-    const snackBar = SnackBar(content: Text('Registro removido com sucesso'));
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
+    _showSnackbar(context, 'Registro removido com sucesso');
   }
 
   void _showErrorSnackbar(BuildContext context, String message) {
-    final snackBar = SnackBar(
-      //TODO adapt this
-      content: Text('Erro: $message'),
-    );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
+    //TODO adapt this
+    _showSnackbar(context, 'Erro: $message');
   }
 
   @override
@@ -86,31 +79,9 @@ class DebtorPage extends StatelessWidget {
       buildWhen: (previous, current) => current is DebtorPageState,
       builder: (context, state) {
         if (state is DebtorPageLoaded) {
-          return Stack(
-            children: [
-              DebtorBody(debtor: state.debtor),
-              BlocBuilder<DebtorBloc, DebtorState>(
-                buildWhen: (previous, current) =>
-                    current is DebtorEditState || current is DebtorRemoveState,
-                builder: (context, state) {
-                  if (state is DebtorEditInProgress ||
-                      state is DebtorRemoveInProgress) {
-                    return PopScope(
-                      canPop: false,
-                      child: AbsorbPointer(
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          child: const Center(
-                            child: CircularProgressIndicator(),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-            ],
+          return DebtorBody(
+            debtor: state.debtor,
+            onEditPersonPressed: () => _editPerson(context, state.debtor),
           );
         }
         return const Scaffold(body: Center(child: CircularProgressIndicator()));

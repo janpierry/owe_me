@@ -4,21 +4,15 @@ import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dar
 import 'package:owe_me/src/core/presentation/design_system/owe_me_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_elevated_button.dart';
-import 'package:owe_me/src/presentation/widgets/shared/set_debtor_dialog.dart';
+import 'package:owe_me/src/presentation/containers/new_person_sheet_container.dart';
 
 class HomeNoDebtorsYetPlaceholder extends StatelessWidget {
   const HomeNoDebtorsYetPlaceholder({super.key});
 
-  Future<void> _showSetDebtorDialog(BuildContext context) {
+  Future<void> _addPerson(BuildContext context) async {
     final bloc = context.read<HomeDebtorsBloc>();
-    return showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => SetDebtorDialog(
-        onSetDebtorPressed: (nickname) =>
-            bloc.add(HomeAddDebtorRequested(debtorNickname: nickname)),
-      ),
-    );
+    final person = await NewPersonSheetContainer.show(context);
+    if (person != null) bloc.add(HomeDebtorAdded(debtor: person));
   }
 
   @override
@@ -48,7 +42,7 @@ class HomeNoDebtorsYetPlaceholder extends StatelessWidget {
             const SizedBox(height: 24),
             OweMeElevatedButton(
               label: 'Adicionar devedor',
-              onPressed: () => _showSetDebtorDialog(context),
+              onPressed: () => _addPerson(context),
             ),
           ],
         ),

@@ -44,13 +44,6 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
     } else if (state.status == FormStatus.error) {
       _focusFirstError(state);
     }
-    if (state.addDebtorStatus == FormStatus.error) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Não foi possível adicionar a pessoa.')),
-        );
-    }
   }
 
   void _focusFirstError(RecordValueStepState state) {
@@ -66,9 +59,7 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<RecordValueStepBloc, RecordValueStepState>(
-      listenWhen: (previous, current) =>
-          previous.status != current.status ||
-          previous.addDebtorStatus != current.addDebtorStatus,
+      listenWhen: (previous, current) => previous.status != current.status,
       listener: _listen,
       builder: (context, state) {
         final isEditing = state.mode == RecordValueStepMode.edit;

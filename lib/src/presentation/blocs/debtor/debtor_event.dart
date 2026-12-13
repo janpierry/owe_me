@@ -18,17 +18,6 @@ class DebtorPageInitialized extends DebtorEvent {
 
 class DebtorMonetaryRecordHistoryLoadRequested extends DebtorEvent {}
 
-class DebtorEditRequested extends DebtorEvent {
-  final String nickname;
-
-  const DebtorEditRequested({required this.nickname});
-
-  @override
-  List<Object?> get props => [nickname];
-}
-
-class DebtorRemoveRequested extends DebtorEvent {}
-
 class DebtorRemoveMonetaryRecordRequested extends DebtorEvent {
   final MonetaryRecord monetaryRecord;
 

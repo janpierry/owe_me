@@ -9,11 +9,12 @@ sealed class HomeDebtorsEvent extends Equatable {
 
 class HomeLoadDebtorsRequested extends HomeDebtorsEvent {}
 
-class HomeAddDebtorRequested extends HomeDebtorsEvent {
-  final String debtorNickname;
+/// The "Nova pessoa" sheet saved [debtor]: Home lists them without reloading.
+class HomeDebtorAdded extends HomeDebtorsEvent {
+  final Debtor debtor;
 
-  const HomeAddDebtorRequested({required this.debtorNickname});
+  const HomeDebtorAdded({required this.debtor});
 
   @override
-  List<Object> get props => [debtorNickname];
+  List<Object> get props => [debtor];
 }

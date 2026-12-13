@@ -17,13 +17,11 @@ void initDebtorInjections() {
   //Blocs
   inj
     ..registerFactory<HomeDebtorsBloc>(
-      () => HomeDebtorsBloc(loadDebtors: inj(), addDebtor: inj()),
+      () => HomeDebtorsBloc(loadDebtors: inj()),
     )
     ..registerFactory<DebtorBloc>(
       () => DebtorBloc(
         loadDebtorMonetaryRecordHistory: inj(),
-        editDebtor: inj(),
-        removeDebtor: inj(),
         removeMonetaryRecordAndUpdateDebtor: inj(),
       ),
     )

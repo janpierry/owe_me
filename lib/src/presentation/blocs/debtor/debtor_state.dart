@@ -65,54 +65,15 @@ final class DebtorMonetaryRecordHistoryError
   List<Object> get props => [message];
 }
 
-abstract class DebtorEditState extends DebtorState {
-  const DebtorEditState();
-}
-
-final class DebtorEditInProgress extends DebtorEditState {}
-
-final class DebtorEditSuccess extends DebtorEditState {
-  final Debtor updatedDebtor;
-
-  const DebtorEditSuccess({required this.updatedDebtor});
-
-  @override
-  List<Object> get props => [updatedDebtor];
-}
-
-final class DebtorEditError extends DebtorEditState {
-  final String message;
-
-  const DebtorEditError({required this.message});
-
-  @override
-  List<Object> get props => [message];
-}
-
-abstract class DebtorRemoveState extends DebtorState {
-  const DebtorRemoveState();
-}
-
-final class DebtorRemoveInProgress extends DebtorRemoveState {}
-
-final class DebtorRemoveSuccess extends DebtorRemoveState {}
-
-final class DebtorRemoveError extends DebtorRemoveState {
-  final String message;
-
-  const DebtorRemoveError({required this.message});
-
-  @override
-  List<Object> get props => [message];
-}
-
 abstract class DebtorRemoveMonetaryRecordState extends DebtorState {
   const DebtorRemoveMonetaryRecordState();
 }
 
-final class DebtorRemoveMonetaryRecordInProgress extends DebtorRemoveState {}
+final class DebtorRemoveMonetaryRecordInProgress
+    extends DebtorRemoveMonetaryRecordState {}
 
-final class DebtorRemoveMonetaryRecordSuccess extends DebtorRemoveState {
+final class DebtorRemoveMonetaryRecordSuccess
+    extends DebtorRemoveMonetaryRecordState {
   final Debtor updatedDebtor;
 
   const DebtorRemoveMonetaryRecordSuccess({required this.updatedDebtor});
@@ -121,7 +82,8 @@ final class DebtorRemoveMonetaryRecordSuccess extends DebtorRemoveState {
   List<Object> get props => [updatedDebtor];
 }
 
-final class DebtorRemoveMonetaryRecordError extends DebtorRemoveState {
+final class DebtorRemoveMonetaryRecordError
+    extends DebtorRemoveMonetaryRecordState {
   final String message;
 
   const DebtorRemoveMonetaryRecordError({required this.message});
