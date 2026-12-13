@@ -1,36 +1,47 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart';
 
-class OweMeColors {
-  OweMeColors._();
-
+/// Legacy flat colors of the screens that predate the redesign (#70).
+///
+/// They now hold the redesign's light tokens (named in each comment), so those
+/// screens already look close to the new palette. New code must not use this
+/// class: read colors from the theme (`context.neutralColors`,
+/// `context.accentColors`, `context.moneyColors`, `ColorScheme.error`), which
+/// also follows dark mode. Each member goes away as its screens are
+/// redesigned.
+abstract final class OweMeColors {
+  /// `acento`.
   static const Color primaryBlue = Color(0xFF2563EB);
-  static const Color primaryBlueDark = Color(0xFF1D4ED8);
+
+  /// Light blue of the accent scale, used as a highlight.
   static const Color primaryBlueLight = Color(0xFF93C5FD);
+
+  /// `acentoFundo`.
   static const Color primaryBlueLightest = Color(0xFFEFF6FF);
-  static const Color primaryBlueDarkest = Color(0xFF1E40AF);
 
-  static const Color accentGreen = Color(0xFF16A34A);
-  static const Color accentGreenDark = Color(0xFF15803D);
-  static const Color accentGreenLight = Color(0xFF6EE7B7);
-  static const Color accentGreenLightest = Color(0xFFF0FDF4);
-  static const Color accentGreenDarkest = Color(0xFF166534);
+  /// `perigo`.
+  static const Color red = Color(0xFFD32F2F);
 
-  static const Color red = Color(0xFFDC2626);
-  static const Color redLight = Color(0xFFFCA5A5);
-  static const Color redLightest = Color(0xFFFFF1F2);
-  static const Color yellow = Color(0xFFFACC15);
+  /// `papel`.
+  static const Color backgroundLight = Color(0xFFF6F4EF);
 
-  static const Color backgroundLight = Color(0xFFF9FAFB);
+  /// `superficie`.
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color borderGray = Color(0xFFE5E7EB);
 
-  static const Color textBlack = Color(0xFF111827);
-  static const Color textBlackLightest = Color(0xFFF7F8FA);
-  static const Color textGray = Color(0xFF6B7280);
-  static const Color disabledGray = Color(0xFFD1D5DB);
+  /// `fio`.
+  static const Color borderGray = Color(0xFFE3DFD6);
 
+  /// `tinta`.
+  static const Color textBlack = Color(0xFF1D1B18);
+
+  /// `tinta2`.
+  static const Color textGray = Color(0xFF625D55);
+
+  /// `noAcento`.
   static const Color white = Color(0xFFFFFFFF);
 
-  static const Color gray600 = Color(0xFF607D8B);
-  static const Color gray400 = Color(0xFFB0BEC5);
+  /// `tinta2`.
+  static const Color gray600 = Color(0xFF625D55);
+
+  /// `contornoSuave`.
+  static const Color gray400 = Color(0xFFCBC5BA);
 }

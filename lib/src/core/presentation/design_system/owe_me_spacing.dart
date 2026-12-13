@@ -1,14 +1,13 @@
-//TODO use this?
-class OweMeSpacing {
-  OweMeSpacing._();
+/// Spacing on a 4 px grid (`docs/design/proposta.md` §4.3).
+abstract final class OweMeSpacing {
+  static const double s4 = 4;
+  static const double s8 = 8;
+  static const double s12 = 12;
+  static const double s16 = 16;
+  static const double s20 = 20;
+  static const double s24 = 24;
+  static const double s32 = 32;
 
-  static const double s0 = 0.0;
-  static const double s2 = 2.0;
-  static const double s4 = 4.0;
-  static const double s8 = 8.0;
-  static const double s12 = 12.0;
-  static const double s16 = 16.0;
-  static const double s20 = 20.0;
-  static const double s24 = 24.0;
-  static const double s32 = 32.0;
+  /// Side margin of every screen.
+  static const double screenMargin = s20;
 }
