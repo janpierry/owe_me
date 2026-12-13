@@ -28,10 +28,11 @@ part 'record_description_step_state.dart';
 /// person's favorites for this type filling the screen
 /// (`docs/design/proposta.md` §3.3 and §5, artboards `AnotarDescricao*`).
 ///
-/// The field filters the favorites; a tapped favorite becomes the description
-/// and moves on at once. The star saves the typed text as a favorite, and
-/// "Editar" removes them; both can be undone. Where the step leads is up to
-/// the page's caller (`RecordFlow`).
+/// The field filters the favorites. A tapped favorite becomes the
+/// description and the step stays, so the user can go on typing ("Almoço" →
+/// "Almoço com a Ana"); "Continuar" moves on (#88). The star saves the typed
+/// text as a favorite, and "Editar" removes them; both can be undone. Where
+/// the step leads is up to the page's caller (`RecordFlow`).
 class RecordDescriptionStepBloc
     extends Bloc<RecordDescriptionStepEvent, RecordDescriptionStepState> {
   final LoadDebtorFavoriteDebts _loadDebtorFavoriteDebtsUseCase;
@@ -106,19 +107,23 @@ class RecordDescriptionStepBloc
     );
   }
 
+  /// The favorite's text, exactly as stored, becomes the description, as if
+  /// it had been typed: it filters the chips and fills the star. The page
+  /// puts it in the field.
   void _selectFavorite(
     RecordDescriptionStepFavoriteSelected event,
     Emitter<RecordDescriptionStepState> emit,
   ) {
     if (state.isEditingFavorites) return;
 
+    final favorite = event.favorite;
     emit(
       state.copyWith(
-        description: _validated(event.favorite.description),
-        status: FormStatus.success,
+        description: _validated(favorite.description),
+        pickedFavorite: favorite,
       ),
     );
-    emit(state.copyWith(status: FormStatus.initial));
+    emit(state.copyWith(clearPickedFavorite: true));
   }
 
   FutureOr<void> _toggleStar(

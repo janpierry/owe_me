@@ -25,11 +25,13 @@ class RecordDescriptionStepBody extends StatelessWidget {
   );
 
   final RecordDescriptionStepState state;
+  final TextEditingController descriptionController;
   final FocusNode descriptionFocusNode;
 
   const RecordDescriptionStepBody({
     super.key,
     required this.state,
+    required this.descriptionController,
     required this.descriptionFocusNode,
   });
 
@@ -55,7 +57,11 @@ class RecordDescriptionStepBody extends StatelessWidget {
             const SizedBox(height: 20),
           ],
           if (!state.isEditingFavorites) ...[
-            _DescriptionSection(state: state, focusNode: descriptionFocusNode),
+            _DescriptionSection(
+              state: state,
+              controller: descriptionController,
+              focusNode: descriptionFocusNode,
+            ),
             const SizedBox(height: 20),
           ],
           Padding(
@@ -72,9 +78,14 @@ class RecordDescriptionStepBody extends StatelessWidget {
 /// The label turns red with the error, as in the first step.
 class _DescriptionSection extends StatelessWidget {
   final RecordDescriptionStepState state;
+  final TextEditingController controller;
   final FocusNode focusNode;
 
-  const _DescriptionSection({required this.state, required this.focusNode});
+  const _DescriptionSection({
+    required this.state,
+    required this.controller,
+    required this.focusNode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +117,7 @@ class _DescriptionSection extends StatelessWidget {
             end: OweMeSpacing.screenMargin - 8,
           ),
           child: RecordDescriptionField(
-            description: description.value,
+            controller: controller,
             hasError: error != null,
             focusNode: focusNode,
             isFavorite: state.isFavorite,

@@ -274,19 +274,93 @@ void main() {
   });
 
   group('tapping a favorite', () {
-    test('makes it the description and continues at once', () async {
+    test('makes it the description and stays on the step (#88)', () async {
       await openStep();
 
       await send(RecordDescriptionStepFavoriteSelected(favorite: almoco));
+
+      expect(bloc.state.description.value, 'Almoço');
+      expect(
+        states.map((state) => state.status),
+        everyElement(FormStatus.initial),
+      );
+    });
+
+    test('takes its text exactly as stored', () async {
+      final spaced = favorite(8, 'Uber ');
+      when(() => loadFavoriteDebts(any()))
+          .thenAnswer((_) async => Right([spaced, almoco]));
+      await openStep();
+
+      await send(RecordDescriptionStepFavoriteSelected(favorite: spaced));
+
+      expect(bloc.state.description.value, 'Uber ');
+    });
+
+    test('replaces what was typed', () async {
+      await openStep();
+      await type('alm');
+
+      await send(RecordDescriptionStepFavoriteSelected(favorite: almoco));
+
+      expect(bloc.state.description.value, 'Almoço');
+    });
+
+    test('announces it once, for the field to take its text, then forgets '
+        'it', () async {
+      await openStep();
+
+      await send(RecordDescriptionStepFavoriteSelected(favorite: almoco));
+
+      expect(states.map((state) => state.pickedFavorite).nonNulls, [almoco]);
+      expect(bloc.state.pickedFavorite, isNull);
+    });
+
+    test('filters the favorites to its text and fills the star, as typing '
+        'it would', () async {
+      await openStep();
+
+      await send(
+        RecordDescriptionStepFavoriteSelected(favorite: presenteDaBia),
+      );
+
+      expect(bloc.state.isFiltering, isTrue);
+      expect(bloc.state.visibleFavorites, [presenteDaBia]);
+      expect(bloc.state.isSelected(presenteDaBia), isTrue);
+      expect(bloc.state.isFavorite, isTrue);
+    });
+
+    test('typing goes on from its text, and "Continuar" hands on the whole '
+        'description', () async {
+      await openStep();
+      await send(RecordDescriptionStepFavoriteSelected(favorite: almoco));
+
+      await type('Almoço com a Ana');
+
+      expect(bloc.state.isFavorite, isFalse);
+      expect(bloc.state.pickedFavorite, isNull);
+
+      await send(const RecordDescriptionStepContinueRequested());
+
+      final success = states.singleWhere(
+        (state) => state.status == FormStatus.success,
+      );
+      expect(success.result.description, 'Almoço com a Ana');
+      expect(success.result.amount, amount);
+      expect(success.result.oweType, OweType.debt);
+      expect(bloc.state.status, FormStatus.initial);
+    });
+
+    test('"Continuar" right after hands on the favorite', () async {
+      await openStep();
+      await send(RecordDescriptionStepFavoriteSelected(favorite: almoco));
+
+      await send(const RecordDescriptionStepContinueRequested());
 
       final success = states.singleWhere(
         (state) => state.status == FormStatus.success,
       );
       expect(success.result.description, 'Almoço');
-      expect(success.result.amount, amount);
-      expect(success.result.oweType, OweType.debt);
-      expect(bloc.state.description.value, 'Almoço');
-      expect(bloc.state.status, FormStatus.initial);
     });
 
     test('does nothing while editing the favorites', () async {
@@ -299,6 +373,7 @@ void main() {
         states.map((state) => state.status),
         isNot(contains(FormStatus.success)),
       );
+      expect(states.map((state) => state.pickedFavorite).nonNulls, isEmpty);
       expect(bloc.state.description.value, isEmpty);
     });
   });

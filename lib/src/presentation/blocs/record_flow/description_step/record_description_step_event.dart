@@ -25,7 +25,7 @@ final class RecordDescriptionStepDescriptionChanged
 }
 
 /// A favorite chip was tapped: it becomes the description, and the step
-/// moves on.
+/// stays for more typing (#88).
 final class RecordDescriptionStepFavoriteSelected
     extends RecordDescriptionStepEvent {
   final FavoriteDescription favorite;
