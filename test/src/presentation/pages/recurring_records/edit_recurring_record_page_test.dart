@@ -175,6 +175,42 @@ void main() {
     expect(find.byTooltip('Menos um mês'), findsNothing);
   });
 
+  testWidgets("each field's key reads what it does: next, next, then done "
+      '(#43)', (tester) async {
+    await openPage(tester);
+    final description = find.widgetWithText(TextField, 'Streaming');
+    final day = find.widgetWithText(TextField, '10');
+    TextField field(Finder finder) => tester.widget<TextField>(finder);
+
+    expect(field(amountText()).textInputAction, TextInputAction.next);
+    expect(field(description).textInputAction, TextInputAction.next);
+    expect(field(day).textInputAction, TextInputAction.done);
+
+    await tester.tap(amountText());
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(field(description).focusNode!.hasFocus, isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(field(day).focusNode!.hasFocus, isTrue);
+
+    // The day is the last field: its ✓ closes the keyboard, and saves
+    // nothing, since "Até quando" is still below it.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(field(day).focusNode!.hasFocus, isFalse);
+    verifyNever(
+      () => editRecurrence(
+        recurrence: any(named: 'recurrence'),
+        amount: any(named: 'amount'),
+        description: any(named: 'description'),
+        dayOfMonth: any(named: 'dayOfMonth'),
+        occurrences: any(named: 'occurrences'),
+      ),
+    );
+  });
+
   testWidgets('the note says the changes start at the next one and the 3 '
       'created keep their amount', (tester) async {
     await openPage(tester);

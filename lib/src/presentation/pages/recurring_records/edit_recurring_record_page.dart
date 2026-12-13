@@ -42,7 +42,11 @@ class EditRecurringRecordPage extends StatefulWidget {
 }
 
 class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
+  // The keyboard's key goes from the amount to the description, then to the
+  // day, whose ✓ closes it (#43).
   final _amountFocus = FocusNode();
+  final _descriptionFocus = FocusNode();
+  final _dayFocus = FocusNode();
   late final TextEditingController _description;
   late final TextEditingController _day;
 
@@ -57,6 +61,8 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
   @override
   void dispose() {
     _amountFocus.dispose();
+    _descriptionFocus.dispose();
+    _dayFocus.dispose();
     _description.dispose();
     _day.dispose();
     super.dispose();
@@ -139,7 +145,8 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                           onChanged: (amount) => bloc.add(
                             EditRecurringRecordAmountChanged(amount: amount),
                           ),
-                          onSubmitted: () => _amountFocus.unfocus(),
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: _descriptionFocus.requestFocus,
                         ),
                       ),
                       _Field(
@@ -149,8 +156,10 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                             : null,
                         child: TextField(
                           controller: _description,
+                          focusNode: _descriptionFocus,
                           textCapitalization: TextCapitalization.sentences,
                           textInputAction: TextInputAction.next,
+                          onEditingComplete: _dayFocus.requestFocus,
                           decoration: const InputDecoration(
                             hintText: 'Sem descrição',
                           ),
@@ -171,6 +180,7 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                               label: 'Dia do mês',
                               child: _DayField(
                                 controller: _day,
+                                focusNode: _dayFocus,
                                 hasError:
                                     state.day.showError && !state.day.isValid,
                                 onChanged: (text) => bloc.add(
@@ -275,11 +285,13 @@ class _Field extends StatelessWidget {
 /// "Todo dia 10": the day of the month, two digits at most.
 class _DayField extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool hasError;
   final ValueChanged<String> onChanged;
 
   const _DayField({
     required this.controller,
+    required this.focusNode,
     required this.hasError,
     required this.onChanged,
   });
@@ -291,7 +303,11 @@ class _DayField extends StatelessWidget {
       label: 'Dia do mês',
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         keyboardType: TextInputType.number,
+        // The last field: "Até quando" is still below it, so its ✓ closes
+        // the keyboard rather than saving.
+        textInputAction: TextInputAction.done,
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(2),

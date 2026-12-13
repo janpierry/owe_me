@@ -541,6 +541,11 @@ void main() {
 
     testWidgets("the keyboard's ✓ does the same", (tester) async {
       await pumpStep(tester, setup: RecordValueStepSetup(debtor: ana));
+      // The amount is the last field, so its key reads done (#43).
+      expect(
+        tester.widget<TextField>(amountText()).textInputAction,
+        TextInputAction.done,
+      );
 
       await tester.enterText(amountText(), '3200');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -653,11 +658,21 @@ void main() {
       },
     );
 
-    testWidgets("the amount's ✓ moves on to the name", (tester) async {
+    testWidgets("the amount's key reads next and moves on to the name (#43)", (
+      tester,
+    ) async {
       await pumpStep(tester);
+      expect(
+        tester.widget<TextField>(amountText()).textInputAction,
+        TextInputAction.next,
+      );
+      expect(
+        tester.widget<TextField>(nameField()).textInputAction,
+        TextInputAction.done,
+      );
 
       await tester.enterText(amountText(), '15000');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
 
       expect(tester.widget<TextField>(nameField()).focusNode!.hasFocus, isTrue);

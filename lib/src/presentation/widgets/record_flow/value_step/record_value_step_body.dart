@@ -103,6 +103,9 @@ class RecordValueStepBody extends StatelessWidget {
                       bloc.add(RecordValueStepAmountChanged(amount: amount)),
                   // In the first record the name comes next; the name's ✓
                   // continues.
+                  textInputAction: state.isFirstRecord
+                      ? TextInputAction.next
+                      : TextInputAction.done,
                   onSubmitted: state.isFirstRecord
                       ? newPersonFocusNode.requestFocus
                       : () =>
