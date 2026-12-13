@@ -18,6 +18,17 @@ class DebtorPageInitialized extends DebtorEvent {
 
 class DebtorMonetaryRecordHistoryLoadRequested extends DebtorEvent {}
 
+/// The user tapped an older month of the history: a collapsed one expands,
+/// an expanded one collapses.
+class DebtorHistoryMonthToggled extends DebtorEvent {
+  final YearMonth month;
+
+  const DebtorHistoryMonthToggled({required this.month});
+
+  @override
+  List<Object?> get props => [month];
+}
+
 class DebtorRemoveMonetaryRecordRequested extends DebtorEvent {
   final MonetaryRecord monetaryRecord;
 

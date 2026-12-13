@@ -6,6 +6,7 @@ import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/value_objects/year_month.dart';
 
 part 'debtor_event.dart';
 part 'debtor_state.dart';
@@ -15,6 +16,11 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
   final RemoveMonetaryRecordAndUpdateDebtor
   _removeMonetaryRecordAndUpdateDebtorUseCase;
   late Debtor _debtor;
+
+  /// The loaded records, kept so that expanding a month redraws the history
+  /// even when the last state was about something else (a failed removal).
+  List<MonetaryRecord>? _history;
+  Set<YearMonth> _expandedMonths = const {};
 
   DebtorBloc({
     required LoadDebtorMonetaryRecordHistory loadDebtorMonetaryRecordHistory,
@@ -29,6 +35,7 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
     on<DebtorMonetaryRecordHistoryLoadRequested>(
       _loadDebtorMonetaryRecordHistory,
     );
+    on<DebtorHistoryMonthToggled>(_toggleHistoryMonth);
     on<DebtorRemoveMonetaryRecordRequested>(_removeDebtorMonetaryRecord);
   }
 
@@ -52,17 +59,36 @@ class DebtorBloc extends Bloc<DebtorEvent, DebtorState> {
       (exception) =>
           emit(DebtorMonetaryRecordHistoryError(message: exception.message)),
       (monetaryRecordHistory) {
+        _history = monetaryRecordHistory;
         if (monetaryRecordHistory.isEmpty) {
           emit(DebtorMonetaryRecordHistoryEmpty());
           return;
         }
-        emit(
-          DebtorMonetaryRecordHistoryLoaded(
-            monetaryRecordHistory: monetaryRecordHistory,
-            debtor: _debtor,
-          ),
-        );
+        _emitHistory(emit);
       },
+    );
+  }
+
+  void _toggleHistoryMonth(
+    DebtorHistoryMonthToggled event,
+    Emitter<DebtorState> emit,
+  ) {
+    final history = _history;
+    if (history == null || history.isEmpty) return;
+    final month = event.month;
+    _expandedMonths = _expandedMonths.contains(month)
+        ? ({..._expandedMonths}..remove(month))
+        : {..._expandedMonths, month};
+    _emitHistory(emit);
+  }
+
+  void _emitHistory(Emitter<DebtorState> emit) {
+    emit(
+      DebtorMonetaryRecordHistoryLoaded(
+        monetaryRecordHistory: _history!,
+        debtor: _debtor,
+        expandedMonths: _expandedMonths,
+      ),
     );
   }
 

@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:owe_me/src/core/presentation/design_system/money_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
+import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
+import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/domain/enums/owe_type.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
+import 'package:owe_me/src/domain/value_objects/money.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
+import 'package:owe_me/src/presentation/models/enums/money_sign.dart';
+import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_record_row.dart';
+import 'package:owe_me/src/presentation/widgets/shared/money_text.dart';
+
+void main() {
+  final money = OweMeTheme.light.extension<MoneyColors>()!;
+  final neutral = OweMeTheme.light.extension<NeutralColors>()!;
+
+  // Sunday, 13 December 2026.
+  final now = DateTime(2026, 12, 13, 18);
+
+  RecordAmount amountOf(int cents) =>
+      RecordAmount.create(Money(cents: cents)).asRight();
+
+  OweRecord oweRecord(
+    OweType oweType, {
+    String? description = 'Almoço',
+    required DateTime date,
+  }) => OweRecord.create(
+    id: 1,
+    amount: amountOf(3200),
+    description: description,
+    date: date,
+    oweType: oweType,
+  ).asRight();
+
+  final pixPayment = PaymentRecord(
+    id: 2,
+    amount: amountOf(30000),
+    date: DateTime(2026, 12, 5),
+    paymentMethod: PaymentMethod.pix,
+  );
+
+  Future<void> pumpRow(
+    WidgetTester tester,
+    MonetaryRecord record, {
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OweMeTheme.light,
+        home: Scaffold(
+          body: Center(
+            child: HistoryRecordRow(
+              record: record,
+              now: now,
+              onTap: onTap ?? () {},
+              onLongPress: onLongPress ?? () {},
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  MoneyText amountOfRow(WidgetTester tester) =>
+      tester.widget<MoneyText>(find.byType(MoneyText));
+
+  Icon iconOf(WidgetTester tester) => tester.widget<Icon>(find.byType(Icon));
+
+  group('HistoryRecordRow', () {
+    testWidgets(
+      '"Me deve" shows the description, the day and type, and the amount '
+      'with + in green',
+      (tester) async {
+        await pumpRow(
+          tester,
+          oweRecord(OweType.debt, date: DateTime(2026, 12, 9)),
+        );
+
+        expect(find.text('Almoço'), findsOneWidget);
+        expect(find.text('Qua, 9 · Me deve'), findsOneWidget);
+        expect(amountOfRow(tester).amount, const Money(cents: 3200));
+        expect(amountOfRow(tester).sign, MoneySign.plus);
+        expect(amountOfRow(tester).color, money.aFavor);
+        expect(find.textContaining('+R\$'), findsOneWidget);
+        expect(iconOf(tester).icon, Icons.north_east);
+        expect(iconOf(tester).color, money.aFavor);
+      },
+    );
+
+    testWidgets('"Eu devo" shows the amount with − (U+2212) in orange', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        oweRecord(
+          OweType.credit,
+          description: 'Uber da volta',
+          date: DateTime(2026, 12, 8),
+        ),
+      );
+
+      expect(find.text('Uber da volta'), findsOneWidget);
+      expect(find.text('Ter, 8 · Eu devo'), findsOneWidget);
+      expect(amountOfRow(tester).sign, MoneySign.minus);
+      expect(amountOfRow(tester).color, money.contra);
+      expect(find.textContaining('−R\$'), findsOneWidget);
+      expect(find.textContaining('-'), findsNothing);
+      expect(iconOf(tester).icon, Icons.south_west);
+    });
+
+    testWidgets(
+      'a payment reads "Me pagou" with its method, and the amount with − in '
+      'plain ink',
+      (tester) async {
+        await pumpRow(tester, pixPayment);
+
+        expect(find.text('Me pagou'), findsOneWidget);
+        expect(find.text('Sáb, 5 · Pix'), findsOneWidget);
+        expect(amountOfRow(tester).sign, MoneySign.minus);
+        expect(amountOfRow(tester).color, neutral.tinta);
+        expect(find.textContaining('−R\$'), findsOneWidget);
+        expect(iconOf(tester).icon, Icons.check_circle_outline);
+      },
+    );
+
+    testWidgets('a record without a description reads "Sem descrição"', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        oweRecord(OweType.debt, description: null, date: DateTime(2026, 12, 9)),
+      );
+
+      expect(find.text('Sem descrição'), findsOneWidget);
+    });
+
+    testWidgets('a record from today says "Hoje"', (tester) async {
+      await pumpRow(
+        tester,
+        oweRecord(OweType.debt, date: DateTime(2026, 12, 13)),
+      );
+
+      expect(find.text('Hoje · Me deve'), findsOneWidget);
+    });
+
+    testWidgets('is at least 64 px tall', (tester) async {
+      await pumpRow(
+        tester,
+        oweRecord(OweType.debt, date: DateTime(2026, 12, 9)),
+      );
+
+      expect(
+        tester.getSize(find.byType(HistoryRecordRow)).height,
+        greaterThanOrEqualTo(64),
+      );
+    });
+
+    testWidgets('a tap and a long press call their callbacks', (tester) async {
+      var taps = 0;
+      var longPresses = 0;
+      await pumpRow(
+        tester,
+        oweRecord(OweType.debt, date: DateTime(2026, 12, 9)),
+        onTap: () => taps++,
+        onLongPress: () => longPresses++,
+      );
+
+      await tester.tap(find.byType(HistoryRecordRow));
+      await tester.longPress(find.byType(HistoryRecordRow));
+
+      expect(taps, 1);
+      expect(longPresses, 1);
+    });
+  });
+}

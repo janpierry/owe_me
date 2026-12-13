@@ -43,13 +43,18 @@ final class DebtorMonetaryRecordHistoryLoaded
   final List<MonetaryRecord> monetaryRecordHistory;
   final Debtor debtor;
 
+  /// The older months the user expanded. The current and previous months
+  /// are always open, so they are never here.
+  final Set<YearMonth> expandedMonths;
+
   const DebtorMonetaryRecordHistoryLoaded({
     required this.monetaryRecordHistory,
     required this.debtor,
+    this.expandedMonths = const {},
   });
 
   @override
-  List<Object> get props => [monetaryRecordHistory, debtor];
+  List<Object> get props => [monetaryRecordHistory, debtor, expandedMonths];
 }
 
 final class DebtorMonetaryRecordHistoryEmpty
