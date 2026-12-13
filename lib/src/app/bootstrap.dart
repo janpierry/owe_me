@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:owe_me/src/app/app.dart';
 import 'package:owe_me/src/app/di/service_locator_setup.dart'
     as service_locator;
+import 'package:owe_me/src/app/recurring_records_scheduler.dart';
 
 Future<void> bootstrap() async {
   await initializeIntlLocale();
@@ -11,7 +12,7 @@ Future<void> bootstrap() async {
   // Setup service locator
   service_locator.init();
 
-  runApp(const App());
+  runApp(const RecurringRecordsScheduler(child: App()));
 }
 
 /// Makes `intl` format dates in pt-BR, the app's only locale.
