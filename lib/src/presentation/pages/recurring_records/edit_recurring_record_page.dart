@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_sizes.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
@@ -19,6 +18,7 @@ import 'package:owe_me/src/presentation/widgets/record_flow/record_flow_app_bar.
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/end_recurrence_dialog.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/month_count_stepper.dart';
+import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_end_selector.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_info_note.dart';
 import 'package:owe_me/src/presentation/widgets/recurring_records/recurrence_labels.dart';
 import 'package:owe_me/src/presentation/widgets/shared/owe_me_bottom_action_area.dart';
@@ -175,37 +175,27 @@ class _EditRecurringRecordPageState extends State<EditRecurringRecordPage> {
                           ),
                         ),
                       ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: OweMeSpacing.s12,
-                        children: [
-                          SizedBox(
-                            width: 150,
-                            child: _Field(
-                              label: 'Dia do mês',
-                              child: _DayField(
-                                controller: _day,
-                                focusNode: _dayFocus,
-                                hasError:
-                                    state.day.showError && !state.day.isValid,
-                                onChanged: (text) => bloc.add(
-                                  EditRecurringRecordDayChanged(text: text),
-                                ),
-                              ),
+                      _DayAndEnd(
+                        day: _Field(
+                          label: 'Dia do mês',
+                          child: _DayField(
+                            controller: _day,
+                            focusNode: _dayFocus,
+                            hasError: state.day.showError && !state.day.isValid,
+                            onChanged: (text) => bloc.add(
+                              EditRecurringRecordDayChanged(text: text),
                             ),
                           ),
-                          Expanded(
-                            child: _Field(
-                              label: 'Até quando',
-                              child: _EndSelector(
-                                hasEnd: state.hasEnd,
-                                onChanged: (hasEnd) => bloc.add(
-                                  EditRecurringRecordEndChanged(hasEnd: hasEnd),
-                                ),
-                              ),
+                        ),
+                        end: _Field(
+                          label: 'Até quando',
+                          child: RecurrenceEndSelector(
+                            hasEnd: state.hasEnd,
+                            onChanged: (hasEnd) => bloc.add(
+                              EditRecurringRecordEndChanged(hasEnd: hasEnd),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       if (state.day.showError && state.day.failure != null) ...[
                         RecordFieldError(message: state.day.failure!.uiMessage),
@@ -336,46 +326,39 @@ class _DayField extends StatelessWidget {
   }
 }
 
-/// "Sem fim" | "Por meses", in one pill; the one that is on has a light
-/// blue background and a ✓.
-class _EndSelector extends StatelessWidget {
-  final bool hasEnd;
-  final ValueChanged<bool> onChanged;
+/// "Dia do mês" and "Até quando" side by side, as drawn (`EditarRepeticao`).
+/// When "Até quando" can't keep each label on one line beside the day (a
+/// narrow phone, or larger text), it goes under it and both take the whole
+/// width.
+class _DayAndEnd extends StatelessWidget {
+  static const double _dayWidth = 150;
 
-  const _EndSelector({required this.hasEnd, required this.onChanged});
+  final Widget day;
+  final Widget end;
+
+  const _DayAndEnd({required this.day, required this.end});
 
   @override
   Widget build(BuildContext context) {
-    final neutral = context.neutralColors;
-    final accent = context.accentColors;
-    return SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(value: false, label: Text('Sem fim')),
-        ButtonSegment(value: true, label: Text('Por meses')),
-      ],
-      selected: {hasEnd},
-      selectedIcon: const Icon(Icons.check, size: 18),
-      expandedInsets: EdgeInsets.zero,
-      onSelectionChanged: (selection) => onChanged(selection.single),
-      style: ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(
-          Size.fromHeight(OweMeSizes.chip),
-        ),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: OweMeSpacing.s4),
-        ),
-        textStyle: WidgetStatePropertyAll(
-          OweMeTextStyles.rotulo.copyWith(fontWeight: FontWeight.w600),
-        ),
-        foregroundColor: WidgetStatePropertyAll(neutral.tinta),
-        iconColor: WidgetStatePropertyAll(accent.acentoTexto),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? accent.acentoFundo
-              : neutral.superficie,
-        ),
-        side: WidgetStatePropertyAll(BorderSide(color: neutral.contorno)),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final besideDay = constraints.maxWidth - _dayWidth - OweMeSpacing.s12;
+        if (besideDay >= RecurrenceEndSelector.minWidth(context)) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: OweMeSpacing.s12,
+            children: [
+              SizedBox(width: _dayWidth, child: day),
+              Expanded(child: end),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: OweMeSpacing.s20,
+          children: [day, end],
+        );
+      },
     );
   }
 }
