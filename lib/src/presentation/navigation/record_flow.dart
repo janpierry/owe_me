@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
+import 'package:owe_me/src/presentation/containers/record_flow/record_description_step_container.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_value_step_container.dart';
-import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_description_step_container.dart';
 import 'package:owe_me/src/presentation/containers/set_owe_record/set_owe_record_info_review_container.dart';
 import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_form_container.dart';
 import 'package:owe_me/src/presentation/containers/set_payment_record/set_payment_record_info_review_container.dart';
 import 'package:owe_me/src/presentation/models/drafts/owe_record_draft.dart';
 import 'package:owe_me/src/presentation/models/drafts/payment_record_draft.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
+import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/pages/set_owe_record/set_owe_record_date_step_page.dart';
 
-/// Opens the record flow ("Nova anotação") and decides where its first step
-/// leads.
+/// Opens the record flow ("Nova anotação") and decides where its steps lead.
 ///
-/// Every way into the flow goes through here, so the first step stays a plain
-/// form: it collects the type, the amount and the person, and the caller picks
-/// the next page.
+/// Every way into the flow goes through here, so the steps stay plain forms:
+/// the first collects the type, the amount and the person, the second the
+/// description, and the caller picks the next page.
 abstract final class RecordFlow {
   /// Starts a new record of [kind]. [debtor] comes preselected; pass it when
   /// the flow starts from a person (their Home row or their page). Saving
@@ -71,6 +73,34 @@ abstract final class RecordFlow {
     );
   }
 
+  /// From the review of a debt: changes its description, then returns to an
+  /// updated review.
+  static Future<void> changeOweRecordDescription(
+    BuildContext context, {
+    required OweRecordDraft draft,
+    required Debtor debtor,
+    required OweRecord? recordToEdit,
+    required bool fromDebtorPage,
+  }) {
+    return _openDescriptionStep(
+      context,
+      RecordDescriptionStepSetup(
+        debtor: debtor,
+        draft: draft,
+        isEditingRecord: recordToEdit != null,
+      ),
+      onContinue: (context, draft) => _replaceReview(
+        context,
+        SetOweRecordInfoReviewContainer(
+          oweRecordDraft: draft,
+          recordDebtor: debtor,
+          oweRecordToEdit: recordToEdit,
+          fromDebtorPage: fromDebtorPage,
+        ),
+      ),
+    );
+  }
+
   /// From the review of a new payment: changes its person or amount, then
   /// returns to an updated review.
   static Future<void> changePaymentRecordValue(
@@ -112,37 +142,65 @@ abstract final class RecordFlow {
     );
   }
 
-  /// A debt goes on to the description step. A payment goes to the payment
-  /// form, with the person and the amount filled in, until it joins this
-  /// flow (#60).
+  static Future<void> _openDescriptionStep(
+    BuildContext context,
+    RecordDescriptionStepSetup setup, {
+    required RecordDescriptionStepContinued onContinue,
+  }) {
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => RecordDescriptionStepContainer(
+          setup: setup,
+          onContinue: onContinue,
+        ),
+      ),
+    );
+  }
+
+  /// A debt goes on to the description step, and from there to the date
+  /// step until #59. A payment goes to the payment form, with the person and
+  /// the amount filled in, until it joins this flow (#60).
   static void _continueNewRecord(
     BuildContext context,
     RecordValueStepResult result, {
     required bool fromDebtorPage,
   }) {
     final oweType = result.kind.oweType;
-    final Widget nextPage = oweType == null
-        ? SetPaymentRecordFormContainer(
+    if (oweType == null) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => SetPaymentRecordFormContainer(
             recordDebtor: result.debtor,
             initialAmount: result.amount,
             fromDebtorPage: fromDebtorPage,
-          )
-        : SetOweRecordDescriptionStepContainer(
-            oweRecordDraft: OweRecordDraft(
-              oweType: oweType,
-              amount: result.amount,
-            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    _openDescriptionStep(
+      context,
+      RecordDescriptionStepSetup(
+        debtor: result.debtor,
+        draft: OweRecordDraft(oweType: oweType, amount: result.amount),
+      ),
+      onContinue: (context, draft) => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => SetOweRecordDateStepPage(
+            oweRecordDraft: draft,
             recordDebtor: result.debtor,
             oweRecordToEdit: null,
             isReviewing: false,
             fromDebtorPage: fromDebtorPage,
-          );
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (context) => nextPage));
+          ),
+        ),
+      ),
+    );
   }
 
-  /// Closes the first step and the review under it, and opens [review] in
-  /// their place, as the review's other pencils do.
+  /// Closes the step and the review under it, and opens [review] in their
+  /// place, as the review's other pencils do.
   static void _replaceReview(BuildContext context, Widget review) {
     Navigator.of(context)
       ..pop()
