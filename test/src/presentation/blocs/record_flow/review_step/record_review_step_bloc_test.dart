@@ -104,6 +104,9 @@ void main() {
     recurrencePeriod: YearMonth(2026, 12),
   ).asRight();
 
+  /// The id a new record is saved under.
+  const newRecordId = 41;
+
   late MockAddMonetaryRecordAndUpdateDebtor addRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editRecord;
   late MockLoadDebtorFavoriteDebts loadFavoriteDebts;
@@ -212,14 +215,21 @@ void main() {
 
   Future<void> save() => send(const RecordReviewStepSaveRequested());
 
-  /// Saving answers with Ana's updated balance.
+  /// Saving answers with Ana's updated balance, and the record under id
+  /// [newRecordId].
   void stubAdd(Future<Either<Failure, Debtor>> Function() answer) {
     when(
       () => addRecord(
         monetaryRecord: any(named: 'monetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer((_) => answer());
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      return (await answer()).map(
+        (debtor) => (record: record.withId(newRecordId), debtor: debtor),
+      );
+    });
   }
 
   void stubEdit(Future<Either<Failure, Debtor>> Function() answer) {

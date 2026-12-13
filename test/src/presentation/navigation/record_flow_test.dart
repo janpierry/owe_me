@@ -105,15 +105,16 @@ void main() {
         monetaryRecord: any(named: 'monetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer(
-      (invocation) async => Right(
-        (invocation.namedArguments[#recordDebtor] as Debtor)
-            .withMonetaryRecordAdded(
-              invocation.namedArguments[#monetaryRecord] as MonetaryRecord,
-            )
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      return Right((
+        record: record.withId(41),
+        debtor: (invocation.namedArguments[#recordDebtor] as Debtor)
+            .withMonetaryRecordAdded(record)
             .asRight(),
-      ),
-    );
+      ));
+    });
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
     when(
       () => editRecord(

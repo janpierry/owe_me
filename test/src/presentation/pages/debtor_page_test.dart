@@ -192,7 +192,7 @@ void main() {
       final record =
           invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
       storedDebtor = storedDebtor.withMonetaryRecordAdded(record).asRight();
-      return Right(storedDebtor);
+      return Right((record: record.withId(41), debtor: storedDebtor));
     });
 
     editMonetaryRecord = MockEditMonetaryRecordAndUpdateDebtor();

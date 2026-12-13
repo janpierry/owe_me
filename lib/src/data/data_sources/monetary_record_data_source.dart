@@ -10,7 +10,11 @@ import 'package:sqflite/sqflite.dart';
 /// recurring records may have been added to it in the background since the
 /// person was loaded.
 abstract class MonetaryRecordDataSource {
-  Future<void> insertMonetaryRecordAndUpdateDebtor(
+  /// Inserts the record and sets its person's balance, in one transaction,
+  /// and returns the record's id. A new record (no id) gets one from SQLite;
+  /// a record that already has one, as a deleted record put back by
+  /// "Desfazer", keeps it.
+  Future<int> insertMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
     int balanceDeltaInCents,
   );
@@ -43,20 +47,20 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
   });
 
   @override
-  Future<void> insertMonetaryRecordAndUpdateDebtor(
+  Future<int> insertMonetaryRecordAndUpdateDebtor(
     MonetaryRecordModel monetaryRecordModel,
     int balanceDeltaInCents,
   ) async {
     final db = await _oweMeDatabase.database;
 
-    await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final dataMap = monetaryRecordModel.toMap();
 
-      // Remove 'id' so SQLite can autoincrement if it's null
-      dataMap.remove('id');
+      // Without an id, SQLite assigns the next one.
+      if (dataMap['id'] == null) dataMap.remove('id');
 
       // Insert monetary record
-      await txn.insert(
+      final id = await txn.insert(
         monetaryRecordModel.tableName,
         dataMap,
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -67,6 +71,7 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
         debtorId: monetaryRecordModel.debtorId,
         deltaInCents: balanceDeltaInCents,
       );
+      return id;
     });
   }
 

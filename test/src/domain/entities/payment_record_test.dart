@@ -94,4 +94,28 @@ void main() {
       assert(entity != second);
     });
   });
+
+  group('withId:', () {
+    test('A new payment gets the id it was saved with, and nothing else '
+        'changes', () {
+      final payment = PaymentRecord(
+        id: null,
+        amount: RecordAmount.create(const Money(cents: 9500)).asRight(),
+        date: DateTime(2026, 12, 5),
+        paymentMethod: PaymentMethod.cash,
+      );
+
+      final MonetaryRecord saved = payment.withId(8);
+
+      expect(
+        saved,
+        PaymentRecord(
+          id: 8,
+          amount: RecordAmount.create(const Money(cents: 9500)).asRight(),
+          date: DateTime(2026, 12, 5),
+          paymentMethod: PaymentMethod.cash,
+        ),
+      );
+    });
+  });
 }

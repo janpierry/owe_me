@@ -67,6 +67,13 @@ void main() {
               as Future<Null> Function(Transaction);
       return action(mockTransaction);
     });
+    // Inserting hands back the new id from inside its transaction.
+    when(() => mockDatabase.transaction<int>(any())).thenAnswer((invocation) {
+      final action =
+          invocation.positionalArguments.first
+              as Future<int> Function(Transaction);
+      return action(mockTransaction);
+    });
     when(
       () => mockTransaction.update(
         any(),
@@ -178,6 +185,64 @@ void main() {
   });
 
   group('insertMonetaryRecordAndUpdateDebtor', () {
+    const newPayment = PaymentRecordModel(
+      id: null,
+      debtorId: 3,
+      amountInCents: 9500,
+      date: '2026-12-05T00:00:00.000',
+      paymentType: 'pix',
+    );
+
+    Map<String, Object?> insertedMap(String table) =>
+        verify(
+              () => mockTransaction.insert(
+                table,
+                captureAny(),
+                conflictAlgorithm: any(named: 'conflictAlgorithm'),
+              ),
+            ).captured.single
+            as Map<String, Object?>;
+
+    test(
+      'A new record gets its id from SQLite, and that id comes back',
+      () async {
+        when(
+          () => mockTransaction.insert(
+            any(),
+            any(),
+            conflictAlgorithm: any(named: 'conflictAlgorithm'),
+          ),
+        ).thenAnswer((_) async => 31);
+
+        final id = await dataSource.insertMonetaryRecordAndUpdateDebtor(
+          newPayment,
+          -9500,
+        );
+
+        expect(id, 31);
+        expect(
+          insertedMap(PaymentRecordModel.table).containsKey('id'),
+          isFalse,
+        );
+        verify(() => mockTransaction.rawUpdate(addToBalanceSql, [-9500, 3]))
+            .called(1);
+      },
+    );
+
+    test('A record that already has an id, as a deleted one put back, is '
+        'inserted under that id', () async {
+      final id = await dataSource.insertMonetaryRecordAndUpdateDebtor(
+        recurringRecord,
+        9500,
+      );
+
+      expect(id, 12);
+      final recordMap = insertedMap(OweRecordModel.table);
+      expect(recordMap['id'], 12);
+      expect(recordMap['date'], '2026-12-10T00:00:00.000');
+      expect(recordMap['description'], 'Streaming');
+    });
+
     test('Inserting a recurring record keeps its recurrence link', () async {
       await dataSource.insertMonetaryRecordAndUpdateDebtor(
         recurringRecord,

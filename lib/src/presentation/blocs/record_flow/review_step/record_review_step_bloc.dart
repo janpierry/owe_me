@@ -445,10 +445,10 @@ class RecordReviewStepBloc
     MonetaryRecord? recordToEdit,
   ) async {
     return recordToEdit == null
-        ? await _addMonetaryRecordAndUpdateDebtorUseCase(
+        ? (await _addMonetaryRecordAndUpdateDebtorUseCase(
             monetaryRecord: record,
             recordDebtor: state.debtor,
-          )
+          )).map((added) => added.debtor)
         : await _editMonetaryRecordAndUpdateDebtorUseCase(
             newMonetaryRecord: record,
             oldMonetaryRecord: recordToEdit,

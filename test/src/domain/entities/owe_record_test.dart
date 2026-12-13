@@ -211,4 +211,35 @@ void main() {
       expect(edited.recurrencePeriod, YearMonth(2026, 3));
     });
   });
+
+  group('withId:', () {
+    test('A new record gets the id it was saved with, and nothing else '
+        'changes', () {
+      final record = OweRecord.create(
+        id: null,
+        amount: amount,
+        date: date,
+        description: 'Streaming',
+        oweType: OweType.credit,
+        recurrenceId: 7,
+        recurrencePeriod: YearMonth(2026, 3),
+      ).asRight();
+
+      final saved = record.withId(12);
+
+      expect(saved.id, 12);
+      expect(
+        saved,
+        OweRecord.create(
+          id: 12,
+          amount: amount,
+          date: date,
+          description: 'Streaming',
+          oweType: OweType.credit,
+          recurrenceId: 7,
+          recurrencePeriod: YearMonth(2026, 3),
+        ).asRight(),
+      );
+    });
+  });
 }

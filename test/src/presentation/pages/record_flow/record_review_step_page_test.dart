@@ -170,7 +170,13 @@ void main() {
         monetaryRecord: any(named: 'monetaryRecord'),
         recordDebtor: any(named: 'recordDebtor'),
       ),
-    ).thenAnswer((_) async => Right(updatedAna));
+    ).thenAnswer(
+      (invocation) async => Right((
+        record: (invocation.namedArguments[#monetaryRecord] as MonetaryRecord)
+            .withId(41),
+        debtor: updatedAna,
+      )),
+    );
 
     // The first two steps, which the card's rows open.
     final loadDebtors = MockLoadDebtors();
@@ -567,7 +573,7 @@ void main() {
     });
 
     testWidgets('is off while saving', (tester) async {
-      final saving = Completer<Either<Failure, Debtor>>();
+      final saving = Completer<Either<Failure, AddedMonetaryRecord>>();
       when(
         () => addRecord(
           monetaryRecord: any(named: 'monetaryRecord'),
@@ -581,7 +587,7 @@ void main() {
 
       expect(footerButton(tester).onPressed, isNull);
 
-      saving.complete(Right(updatedAna));
+      saving.complete(Right((record: cinema, debtor: updatedAna)));
       await tester.pumpAndSettle();
       expect(saved, hasLength(1));
     });
