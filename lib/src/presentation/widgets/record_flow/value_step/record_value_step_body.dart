@@ -8,6 +8,7 @@ import 'package:owe_me/src/presentation/containers/new_person_sheet_container.da
 import 'package:owe_me/src/presentation/models/enums/form_status.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/validation_mappers/amount_validation_mapper.dart';
+import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/record_field_error.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_person_chips.dart';
@@ -30,10 +31,14 @@ class RecordValueStepBody extends StatelessWidget {
   });
 
   /// The "Nova pessoa" chip: the sheet saves the person, and the step selects
-  /// them right away (#64).
+  /// them right away (#64). A nickname already taken offers `Usar <apelido>`,
+  /// which selects that person instead.
   Future<void> _addPerson(BuildContext context) async {
     final bloc = context.read<RecordValueStepBloc>();
-    final person = await NewPersonSheetContainer.show(context);
+    final person = await NewPersonSheetContainer.show(
+      context,
+      onDuplicate: NewPersonDuplicateAction.use,
+    );
     if (person != null) bloc.add(RecordValueStepPersonAdded(debtor: person));
   }
 

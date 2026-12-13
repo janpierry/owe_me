@@ -82,8 +82,12 @@ void main() {
   late Debtor? sheetResult;
   late bool sheetClosed;
 
-  /// Opens the sheet from a button, the way Home does.
-  Future<void> openSheet(WidgetTester tester) async {
+  /// Opens the sheet from a button, the way Home does, or the way the record
+  /// flow's first step does with [onDuplicate] set to "use".
+  Future<void> openSheet(
+    WidgetTester tester, {
+    NewPersonDuplicateAction onDuplicate = NewPersonDuplicateAction.open,
+  }) async {
     sheetClosed = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -92,7 +96,10 @@ void main() {
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async {
-                sheetResult = await NewPersonSheetContainer.show(context);
+                sheetResult = await NewPersonSheetContainer.show(
+                  context,
+                  onDuplicate: onDuplicate,
+                );
                 sheetClosed = true;
               },
               child: const Text('Abrir folha'),
@@ -293,6 +300,36 @@ void main() {
         findsNothing,
       );
       expect(find.text('Adicionar'), findsOneWidget);
+    });
+
+    group('from the record flow\'s first step', () {
+      testWidgets('offers "Usar Ana Paula" instead of opening her page', (
+        tester,
+      ) async {
+        await openSheet(tester, onDuplicate: NewPersonDuplicateAction.use);
+
+        await addAnaPaulaAgain(tester);
+
+        expect(find.text('Usar Ana Paula'), findsOneWidget);
+        expect(find.text('Abrir Ana Paula'), findsNothing);
+        expect(find.text('Usar outro apelido'), findsOneWidget);
+      });
+
+      testWidgets(
+        '"Usar Ana Paula" closes the sheet with her, without opening her page',
+        (tester) async {
+          await openSheet(tester, onDuplicate: NewPersonDuplicateAction.use);
+          await addAnaPaulaAgain(tester);
+
+          await tester.tap(find.text('Usar Ana Paula'));
+          await tester.pumpAndSettle();
+
+          expect(find.byType(NewPersonSheet), findsNothing);
+          expect(find.byType(DebtorPage), findsNothing);
+          expect(sheetClosed, isTrue);
+          expect(sheetResult, anaPaula);
+        },
+      );
     });
   });
 }

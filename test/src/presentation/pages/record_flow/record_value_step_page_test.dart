@@ -8,6 +8,7 @@ import 'package:owe_me/src/core/presentation/design_system/owe_me_palette.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
+import 'package:owe_me/src/domain/failures/debtor_failures.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
@@ -317,6 +318,41 @@ void main() {
       expect(saved.nickname, 'Bia');
       expect(isChipSelected(tester, 'Bia'), isTrue);
     });
+
+    testWidgets(
+      'a nickname already taken offers "Usar Ana Paula", which chooses her '
+      'here',
+      (tester) async {
+        when(() => addDebtor(debtor: any(named: 'debtor'))).thenAnswer(
+          (_) async => const Left(DebtorNicknameAlreadyExistsFailure()),
+        );
+        await pumpStep(tester, setup: RecordValueStepSetup(debtor: carlos));
+
+        await tester.ensureVisible(newPersonChip());
+        await tester.pumpAndSettle();
+        await tester.tap(newPersonChip());
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(NewPersonSheet),
+            matching: find.byType(TextField),
+          ),
+          'ana paula',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.text('Abrir Ana Paula'), findsNothing);
+        await tester.tap(find.text('Usar Ana Paula'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(NewPersonSheet), findsNothing);
+        // Still on the step: nothing was pushed over it.
+        expect(find.byType(RecordValueStepPage), findsOneWidget);
+        await tester.ensureVisible(find.text('Ana Paula', skipOffstage: false));
+        await tester.pumpAndSettle();
+        expect(isChipSelected(tester, 'Ana Paula'), isTrue);
+      },
+    );
 
     testWidgets('closing "Nova pessoa" keeps the chosen person', (
       tester,
