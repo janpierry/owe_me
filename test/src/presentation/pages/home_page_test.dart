@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:owe_me/src/core/error/failures/failures.dart';
+import 'package:owe_me/src/core/presentation/design_system/accent_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_theme.dart';
 import 'package:owe_me/src/core/presentation/extensions/dartz_extensions.dart';
+import 'package:owe_me/src/core/presentation/formatters/money_formatter.dart';
 import 'package:owe_me/src/domain/entities/debtor.dart';
 import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/failures/debtor_failures.dart';
@@ -16,26 +18,35 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/add_favorite_d
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_credits.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/load_debtor_favorite_debts.dart';
 import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorite_description.dart';
+import 'package:owe_me/src/domain/enums/payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_debtor_monetary_record_history.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/load_debtor_recurring_owe_records.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/notifiers/generated_records_notifier.dart';
+import 'package:owe_me/src/domain/value_objects/record_amount.dart';
 import 'package:owe_me/src/presentation/blocs/debtor/debtor_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/home_debtors/home_debtors_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/new_person/new_person_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/description_step/record_description_step_bloc.dart';
+import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/value_step/record_value_step_bloc.dart';
 import 'package:owe_me/src/presentation/containers/home_container.dart';
 import 'package:owe_me/src/presentation/containers/record_flow/record_value_step_container.dart';
 import 'package:owe_me/src/presentation/models/enums/record_kind.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_description_step_setup.dart';
+import 'package:owe_me/src/presentation/models/record_flow/record_review_step_setup.dart';
 import 'package:owe_me/src/presentation/models/record_flow/record_value_step_setup.dart';
 import 'package:owe_me/src/presentation/pages/debtor_page.dart';
 import 'package:owe_me/src/presentation/navigation/app_route_observer.dart';
 import 'package:owe_me/src/presentation/pages/home_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_description_step_page.dart';
 import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_person_row.dart';
 import 'package:owe_me/src/presentation/widgets/home_page/home_summary_card.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
@@ -72,6 +83,16 @@ MockLoadDebtorRecurringOweRecords loadNoRecurrences() {
   return load;
 }
 
+class MockAddMonetaryRecordAndUpdateDebtor extends Mock
+    implements AddMonetaryRecordAndUpdateDebtor {}
+
+class MockEditMonetaryRecordAndUpdateDebtor extends Mock
+    implements EditMonetaryRecordAndUpdateDebtor {}
+
+class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
+
+class MockAddRecurringOweRecord extends Mock implements AddRecurringOweRecord {}
+
 void main() {
   final getIt = GetIt.instance;
   late GeneratedRecordsNotifier generatedRecords;
@@ -90,8 +111,27 @@ void main() {
   // When true, loading the people fails, as a broken database would.
   late bool loadingFails;
 
+  late MockAddMonetaryRecordAndUpdateDebtor addRecord;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
+
+  /// Puts [updated] in place of the stored person with its id.
+  void store(Debtor updated) {
+    storedPeople = [
+      for (final stored in storedPeople)
+        stored.id == updated.id ? updated : stored,
+    ];
+  }
+
   setUpAll(() {
     registerFallbackValue(ana);
+    registerFallbackValue(
+      PaymentRecord(
+        id: null,
+        amount: RecordAmount.create(const Money(cents: 100)).asRight(),
+        date: DateTime(2026),
+        paymentMethod: PaymentMethod.pix,
+      ),
+    );
   });
 
   setUp(() {
@@ -127,10 +167,49 @@ void main() {
         .thenAnswer((_) async => const Right([]));
 
     generatedRecords = GeneratedRecordsNotifier();
+    // Saving a record from Home, and undoing it, move the stored balance as
+    // the use cases do. A new record is saved under id 41.
+    addRecord = MockAddMonetaryRecordAndUpdateDebtor();
+    when(
+      () => addRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer((invocation) async {
+      final record =
+          invocation.namedArguments[#monetaryRecord] as MonetaryRecord;
+      final debtor = (invocation.namedArguments[#recordDebtor] as Debtor)
+          .withMonetaryRecordAdded(record)
+          .asRight();
+      store(debtor);
+      return Right((record: record.withId(41), debtor: debtor));
+    });
+    removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
+    when(
+      () => removeRecord(
+        monetaryRecord: any(named: 'monetaryRecord'),
+        recordDebtor: any(named: 'recordDebtor'),
+      ),
+    ).thenAnswer((invocation) async {
+      final debtor = (invocation.namedArguments[#recordDebtor] as Debtor)
+          .withMonetaryRecordRemoved(
+            invocation.namedArguments[#monetaryRecord] as MonetaryRecord,
+          )
+          .asRight();
+      store(debtor);
+      return Right(debtor);
+    });
+    final loadLastPaymentMethod = MockLoadLastPaymentMethod();
+    when(() => loadLastPaymentMethod())
+        .thenAnswer((_) async => const Right(PaymentMethod.pix));
+
     getIt
       ..registerSingleton<GeneratedRecordsNotifier>(generatedRecords)
       ..registerFactory<HomeDebtorsBloc>(
-        () => HomeDebtorsBloc(loadDebtors: loadDebtors),
+        () => HomeDebtorsBloc(
+          loadDebtors: loadDebtors,
+          removeMonetaryRecordAndUpdateDebtor: removeRecord,
+        ),
       )
       ..registerFactory<NewPersonBloc>(
         () => NewPersonBloc(addDebtor: addDebtor, loadDebtors: loadDebtors),
@@ -140,8 +219,25 @@ void main() {
           loadDebtors: loadDebtors,
           loadDebtorMonetaryRecordHistory: loadHistory,
           loadDebtorRecurringOweRecords: loadNoRecurrences(),
-          removeMonetaryRecordAndUpdateDebtor:
-              MockRemoveMonetaryRecordAndUpdateDebtor(),
+          addMonetaryRecordAndUpdateDebtor: addRecord,
+          editMonetaryRecordAndUpdateDebtor:
+              MockEditMonetaryRecordAndUpdateDebtor(),
+          removeMonetaryRecordAndUpdateDebtor: removeRecord,
+        ),
+      )
+      ..registerFactoryParam<RecordReviewStepBloc, RecordReviewStepSetup, void>(
+        (setup, _) => RecordReviewStepBloc(
+          setup: setup,
+          addMonetaryRecordAndUpdateDebtor: addRecord,
+          editMonetaryRecordAndUpdateDebtor:
+              MockEditMonetaryRecordAndUpdateDebtor(),
+          removeMonetaryRecordAndUpdateDebtor: removeRecord,
+          loadDebtorFavoriteDebts: loadFavoriteDebts,
+          loadDebtorFavoriteCredits: MockLoadDebtorFavoriteCredits(),
+          addFavoriteDescription: MockAddFavoriteDescription(),
+          removeFavoriteDescription: MockRemoveFavoriteDescription(),
+          loadLastPaymentMethod: loadLastPaymentMethod,
+          addRecurringOweRecord: MockAddRecurringOweRecord(),
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
@@ -347,6 +443,164 @@ void main() {
       final snackBar = tester.getRect(find.byType(SnackBar));
       expect(snackBar.bottom, lessThanOrEqualTo(tester.getRect(anotar).top));
       expect(anotar, findsOneWidget);
+    });
+  });
+
+  group('after saving a record from Home (HomeConfirmado)', () {
+    final anaPaula = person(1, 'Ana Paula', cents: 9500);
+    final marcos = person(2, 'Marcos', cents: -8000);
+    final acentoFundo = OweMeTheme.light.extension<AccentColors>()!.acentoFundo;
+
+    setUp(() => storedPeople = [anaPaula, marcos]);
+
+    String currency(int cents) =>
+        MoneyFormatter.toStringCurrency(Money(cents: cents));
+
+    /// The tint on [nickname]'s row.
+    Color? tintOf(WidgetTester tester, String nickname) {
+      final ink = tester.widget<Ink>(
+        find.descendant(
+          of: find.widgetWithText(HomePersonRow, nickname),
+          matching: find.byType(Ink),
+        ),
+      );
+      return (ink.decoration as BoxDecoration?)?.color;
+    }
+
+    /// "Anotar" → Ana Paula → R\$ 32,00 → no description → "Anotar", back
+    /// on Home.
+    Future<void> saveForAnaPaula(WidgetTester tester) async {
+      // The test font draws every glyph 1em wide; the steps after the first
+      // overflow a phone-sized screen with it.
+      tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openHome(tester);
+
+      await tester.tap(anotar);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(RecordValueStepPage),
+          matching: find.text('Ana Paula'),
+        ),
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(RecordAmountField),
+          matching: find.byType(TextField),
+        ),
+        '3200',
+      );
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Anotar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+    }
+
+    testWidgets(
+      'confirms it with "Desfazer", with the new balance on Ana Paula\'s '
+      'row, tinted for a moment',
+      (tester) async {
+        await saveForAnaPaula(tester);
+
+        expect(
+          find.text('Anotado: ${currency(3200)} para Ana Paula'),
+          findsOneWidget,
+        );
+        expect(find.text('Desfazer'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.widgetWithText(HomePersonRow, 'Ana Paula'),
+            matching: find.text(currency(12700), findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        expect(tintOf(tester, 'Ana Paula'), acentoFundo);
+        expect(tintOf(tester, 'Marcos')?.a, 0);
+
+        // About 2 s later the tint fades out.
+        await tester.pump(HomePage.highlightDuration);
+        await tester.pump(HomePersonRow.highlightFade);
+        await tester.pump();
+        expect(tintOf(tester, 'Ana Paula')?.a, 0);
+      },
+    );
+
+    testWidgets('"Desfazer" deletes the record, and Home shows the balance '
+        'from before', (tester) async {
+      await saveForAnaPaula(tester);
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      final deleted =
+          verify(
+                () => removeRecord(
+                  monetaryRecord: captureAny(named: 'monetaryRecord'),
+                  recordDebtor: any(named: 'recordDebtor'),
+                ),
+              ).captured.single
+              as MonetaryRecord;
+      expect(deleted.id, 41);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(HomePersonRow, 'Ana Paula'),
+          matching: find.text(currency(9500), findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      final card = tester.widget<HomeSummaryCard>(find.byType(HomeSummaryCard));
+      expect(card.summary.owedToMe, const Money(cents: 9500));
+    });
+
+    testWidgets('with animations off, no row is tinted', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      await saveForAnaPaula(tester);
+
+      expect(find.text('Desfazer'), findsOneWidget);
+      expect(tintOf(tester, 'Ana Paula')?.a, 0);
+    });
+
+    testWidgets('opening a person takes the snackbar away', (tester) async {
+      await saveForAnaPaula(tester);
+
+      await tester.tap(find.text('Marcos'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DebtorPage), findsOneWidget);
+      expect(find.text('Desfazer'), findsNothing);
+    });
+
+    testWidgets('an undo that fails says so, and the balance stays', (
+      tester,
+    ) async {
+      when(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) async => const Left(DefaultFailure()));
+      await saveForAnaPaula(tester);
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Não foi possível desfazer.'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(HomePersonRow, 'Ana Paula'),
+          matching: find.text(currency(12700), findRichText: true),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

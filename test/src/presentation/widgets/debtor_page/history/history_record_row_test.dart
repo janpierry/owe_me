@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:owe_me/src/core/presentation/design_system/money_colors.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
@@ -50,7 +51,6 @@ void main() {
     MonetaryRecord record, {
     RecurringOweRecord? recurrence,
     VoidCallback? onTap,
-    VoidCallback? onLongPress,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -62,7 +62,6 @@ void main() {
               recurrence: recurrence,
               now: now,
               onTap: onTap ?? () {},
-              onLongPress: onLongPress ?? () {},
             ),
           ),
         ),
@@ -164,21 +163,32 @@ void main() {
       );
     });
 
-    testWidgets('a tap and a long press call their callbacks', (tester) async {
+    testWidgets('a tap opens the record, and there is no long-press action '
+        'any more', (tester) async {
       var taps = 0;
-      var longPresses = 0;
       await pumpRow(
         tester,
         oweRecord(OweType.debt, date: DateTime(2026, 12, 9)),
         onTap: () => taps++,
-        onLongPress: () => longPresses++,
       );
 
       await tester.tap(find.byType(HistoryRecordRow));
-      await tester.longPress(find.byType(HistoryRecordRow));
 
       expect(taps, 1);
-      expect(longPresses, 1);
+      final inkWell = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byType(HistoryRecordRow),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(inkWell.onLongPress, isNull);
+      expect(
+        tester
+            .getSemantics(find.byType(HistoryRecordRow))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.longPress),
+        isFalse,
+      );
     });
   });
 

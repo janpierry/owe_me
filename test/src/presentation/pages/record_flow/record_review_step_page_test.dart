@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/domain/value_objects/record_amount.dart';
@@ -90,6 +92,9 @@ class MockRemoveFavoriteDescription extends Mock
 
 class MockLoadLastPaymentMethod extends Mock implements LoadLastPaymentMethod {}
 
+class MockRemoveMonetaryRecordAndUpdateDebtor extends Mock
+    implements RemoveMonetaryRecordAndUpdateDebtor {}
+
 class MockLoadDebtors extends Mock implements LoadDebtors {}
 
 class MockAddDebtor extends Mock implements AddDebtor {}
@@ -131,6 +136,7 @@ void main() {
 
   late MockAddMonetaryRecordAndUpdateDebtor addRecord;
   late MockEditMonetaryRecordAndUpdateDebtor editRecord;
+  late MockRemoveMonetaryRecordAndUpdateDebtor removeRecord;
   late MockLoadDebtorFavoriteDebts loadFavoriteDebts;
   late MockLoadDebtorFavoriteCredits loadFavoriteCredits;
   late MockAddFavoriteDescription addFavorite;
@@ -151,6 +157,7 @@ void main() {
     addRecurrence = MockAddRecurringOweRecord();
     addRecord = MockAddMonetaryRecordAndUpdateDebtor();
     editRecord = MockEditMonetaryRecordAndUpdateDebtor();
+    removeRecord = MockRemoveMonetaryRecordAndUpdateDebtor();
     loadFavoriteDebts = MockLoadDebtorFavoriteDebts();
     loadFavoriteCredits = MockLoadDebtorFavoriteCredits();
     addFavorite = MockAddFavoriteDescription();
@@ -250,6 +257,7 @@ void main() {
             setup: setup,
             addMonetaryRecordAndUpdateDebtor: addRecord,
             editMonetaryRecordAndUpdateDebtor: editRecord,
+            removeMonetaryRecordAndUpdateDebtor: removeRecord,
             loadDebtorFavoriteDebts: loadFavoriteDebts,
             loadDebtorFavoriteCredits: loadFavoriteCredits,
             addFavoriteDescription: addFavorite,
@@ -259,7 +267,7 @@ void main() {
             now: () => now,
           )..add(const RecordReviewStepOpened()),
           child: RecordReviewStepPage(
-            onSaved: (context, result) => saved.add(result),
+            onDone: (context, result) => saved.add(result),
           ),
         ),
       ),
@@ -276,11 +284,30 @@ void main() {
   RecordDateOption selectedDate(WidgetTester tester) =>
       tester.widget<RecordDateChips>(find.byType(RecordDateChips)).selected;
 
-  FilledButton footerButton(WidgetTester tester) => tester.widget<FilledButton>(
-    find.descendant(
-      of: find.byType(RecordFlowFooter),
-      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
-    ),
+  Finder footerButtonFinder() => find.descendant(
+    of: find.byType(RecordFlowFooter),
+    matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+  );
+
+  FilledButton footerButton(WidgetTester tester) =>
+      tester.widget<FilledButton>(footerButtonFinder());
+
+  RecordFlowFooter footer(WidgetTester tester) =>
+      tester.widget<RecordFlowFooter>(find.byType(RecordFlowFooter));
+
+  /// "Excluir", in the footer when editing.
+  Finder deleteButton() => find.descendant(
+    of: find.byType(RecordFlowFooter),
+    matching: find.byWidgetPredicate((widget) => widget is TextButton),
+  );
+
+  /// Opens the edit of [cinema], whose R\$ 45,00 Ana's R\$ 95,00 already
+  /// counts, at [cents].
+  Future<void> pumpEdit(WidgetTester tester, {int cents = 4500}) => pumpStep(
+    tester,
+    recordDraft: OweRecordDraft.fromEntity(cinema)
+        .copyWith(amount: Money(cents: cents)),
+    recordToEdit: cinema,
   );
 
   group('the header', () {
@@ -297,7 +324,9 @@ void main() {
     });
 
     testWidgets('editing: "Editar anotação" over the nickname, no indicator, '
-        'and "Salvar" (EditarRegistro)', (tester) async {
+        'and "Excluir" beside "Salvar alterações" (EditarRegistro)', (
+      tester,
+    ) async {
       await pumpStep(
         tester,
         recordDraft: OweRecordDraft.fromEntity(cinema),
@@ -313,8 +342,33 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Salvar'), findsOneWidget);
+      // "Salvar" where "Salvar alterações" doesn't fit; see the last group.
+      expect(footer(tester).label, 'Salvar alterações');
+      expect(footer(tester).shortLabel, 'Salvar');
       expect(find.text('Anotar'), findsNothing);
+      expect(
+        find.descendant(of: deleteButton(), matching: find.text('Excluir')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: deleteButton(),
+          matching: find.byIcon(Icons.delete_outline),
+        ),
+        findsOneWidget,
+      );
+      final excluir = tester.widget<Text>(find.text('Excluir'));
+      final color = DefaultTextStyle.of(tester.element(find.text('Excluir')))
+          .style
+          .color;
+      expect(excluir.style?.color ?? color, OweMeTheme.light.colorScheme.error);
+    });
+
+    testWidgets('a new record has no "Excluir"', (tester) async {
+      await pumpStep(tester);
+
+      expect(find.text('Excluir'), findsNothing);
+      expect(deleteButton(), findsNothing);
     });
   });
 
@@ -568,8 +622,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saved, hasLength(1));
+      expect(saved.single, isA<RecordAdded>());
       expect(saved.single.debtor, updatedAna);
-      expect(saved.single.wasEdited, isFalse);
+      // The id it was saved under, for "Desfazer".
+      expect(saved.single.record.id, 41);
     });
 
     testWidgets('is off while saving', (tester) async {
@@ -611,7 +667,9 @@ void main() {
       expect(footerButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('"Salvar" saves an edit over the record', (tester) async {
+    testWidgets('"Salvar alterações" saves an edit over the record', (
+      tester,
+    ) async {
       when(
         () => editRecord(
           newMonetaryRecord: any(named: 'newMonetaryRecord'),
@@ -625,7 +683,7 @@ void main() {
         recordToEdit: cinema,
       );
 
-      await tester.tap(find.text('Salvar'));
+      await tester.tap(footerButtonFinder());
       await tester.pumpAndSettle();
 
       verify(
@@ -635,7 +693,132 @@ void main() {
           recordDebtor: ana,
         ),
       ).called(1);
-      expect(saved.single.wasEdited, isTrue);
+      expect(
+        saved.single,
+        RecordEdited(record: cinema, previous: cinema, debtor: ana),
+      );
+    });
+  });
+
+  group('"Excluir", when editing (EditarRegistro)', () {
+    final anaWithoutCinema = ana
+        .copyWith(totalDebt: const Money(cents: 5000))
+        .asRight();
+
+    void stubRemove(Future<Either<Failure, Debtor>> Function() answer) {
+      when(
+        () => removeRecord(
+          monetaryRecord: any(named: 'monetaryRecord'),
+          recordDebtor: any(named: 'recordDebtor'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    testWidgets('deletes the record at once, with no dialog, and hands it to '
+        'the caller with the new balance', (tester) async {
+      stubRemove(() async => Right(anaWithoutCinema));
+      await pumpEdit(tester, cents: 5400);
+
+      await tester.tap(deleteButton());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      verify(() => removeRecord(monetaryRecord: cinema, recordDebtor: ana))
+          .called(1);
+      expect(saved, [RecordDeleted(record: cinema, debtor: anaWithoutCinema)]);
+    });
+
+    testWidgets('both buttons are off while deleting', (tester) async {
+      final deleting = Completer<Either<Failure, Debtor>>();
+      stubRemove(() => deleting.future);
+      await pumpEdit(tester);
+
+      await tester.tap(deleteButton());
+      await tester.pump();
+
+      expect(tester.widget<TextButton>(deleteButton()).onPressed, isNull);
+      expect(footerButton(tester).onPressed, isNull);
+
+      deleting.complete(Right(anaWithoutCinema));
+      await tester.pumpAndSettle();
+      expect(saved, hasLength(1));
+    });
+
+    testWidgets('a failed delete says so, and the edit stays open', (
+      tester,
+    ) async {
+      stubRemove(() async => const Left(DefaultFailure()));
+      await pumpEdit(tester);
+
+      await tester.tap(deleteButton());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Não foi possível excluir a anotação.'), findsOneWidget);
+      expect(saved, isEmpty);
+      expect(tester.widget<TextButton>(deleteButton()).onPressed, isNotNull);
+    });
+  });
+
+  group('"Antes" under the amount, when editing (EditarRegistro)', () {
+    Finder inValueRow(Finder finder) => find.descendant(
+      of: find.byType(RecordReviewValueRow),
+      matching: finder,
+    );
+
+    testWidgets('shows the saved amount once the amount changed', (
+      tester,
+    ) async {
+      await pumpEdit(tester, cents: 5400);
+
+      expect(inValueRow(amount(5400)), findsOneWidget);
+      expect(inValueRow(find.text('Antes: ${currency(4500)}')), findsOneWidget);
+    });
+
+    testWidgets('is not there while the amount is the saved one', (
+      tester,
+    ) async {
+      await pumpEdit(tester);
+
+      expect(find.textContaining('Antes'), findsNothing);
+    });
+
+    testWidgets('the balance: "Agora" as it is, "Depois" with the new amount '
+        'in place of the saved one', (tester) async {
+      await pumpEdit(tester, cents: 5400);
+
+      final panel = find.byType(RecordBalancePreviewPanel);
+      expect(
+        find.descendant(of: panel, matching: amount(9500)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: amount(10400)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a payment edited to settle the balance has both notes', (
+      tester,
+    ) async {
+      // Ana's R\$ 95,00 counts a R\$ 50,00 payment: without it R\$ 145,00.
+      final payment = PaymentRecord(
+        id: 8,
+        amount: RecordAmount.create(const Money(cents: 5000)).asRight(),
+        date: DateTime(2026, 12, 5, 10),
+        paymentMethod: PaymentMethod.pix,
+      );
+      await pumpStep(
+        tester,
+        recordDraft: PaymentRecordDraft.fromEntity(payment)
+            .copyWith(amount: const Money(cents: 14500)),
+        recordToEdit: payment,
+      );
+
+      expect(
+        inValueRow(find.text('Antes: ${currency(5000)} · Saldo inteiro')),
+        findsOneWidget,
+      );
     });
   });
 
@@ -763,7 +946,7 @@ void main() {
     });
 
     testWidgets('editing: "Editar anotação", the saved method on, and '
-        '"Salvar"', (tester) async {
+        '"Excluir" beside "Salvar alterações"', (tester) async {
       final pixPayment = PaymentRecord(
         id: 8,
         amount: RecordAmount.create(const Money(cents: 5000)).asRight(),
@@ -778,7 +961,8 @@ void main() {
 
       expect(find.text('Editar anotação'), findsOneWidget);
       expect(find.byType(RecordStepper), findsNothing);
-      expect(find.text('Salvar'), findsOneWidget);
+      expect(footer(tester).label, 'Salvar alterações');
+      expect(find.text('Excluir'), findsOneWidget);
       expect(methodButtons(tester).selected, PaymentMethod.pix);
       expect(selectedDate(tester), RecordDateOption.other);
       verifyNever(() => loadLastPaymentMethod());
@@ -1175,6 +1359,44 @@ void main() {
       );
       // The record itself is untouched.
       expect(saved, isEmpty);
+    });
+  });
+
+  // Last in the file: it loads Inter, which then stays loaded, so the tests
+  // above keep the test font, whose glyphs are all 1em wide.
+  group('the edit footer in Inter, on a 360 dp wide phone', () {
+    setUpAll(() async {
+      final inter = FontLoader('Inter')
+        ..addFont(rootBundle.load('assets/fonts/Inter[opsz,wght].ttf'));
+      await inter.load();
+    });
+
+    Future<void> pumpNarrowEdit(WidgetTester tester) async {
+      await pumpEdit(tester);
+      tester.view.physicalSize = const Size(360, 780);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('"Salvar alterações" fits beside "Excluir"', (tester) async {
+      await pumpNarrowEdit(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Salvar alterações'), findsOneWidget);
+      expect(find.text('Excluir'), findsOneWidget);
+    });
+
+    testWidgets('at 1.3× text it is "Salvar", still on one line', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await pumpNarrowEdit(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Salvar alterações'), findsNothing);
+      expect(find.text('Salvar'), findsOneWidget);
+      expect(find.text('Excluir'), findsOneWidget);
     });
   });
 }
