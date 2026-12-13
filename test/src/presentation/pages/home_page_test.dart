@@ -102,8 +102,11 @@ void main() {
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: addDebtor,
+        ),
       );
   });
 

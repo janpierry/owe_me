@@ -20,6 +20,7 @@ import 'package:owe_me/src/presentation/pages/record_flow/record_value_step_page
 import 'package:owe_me/src/presentation/widgets/record_flow/record_stepper.dart';
 import 'package:owe_me/src/presentation/widgets/person_sheets/new_person_sheet.dart';
 import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_amount_field.dart';
+import 'package:owe_me/src/presentation/widgets/record_flow/value_step/record_new_person_field.dart';
 import 'package:owe_me/src/presentation/widgets/shared/person_avatar.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
@@ -70,9 +71,11 @@ void main() {
         child: MaterialApp(
           theme: OweMeTheme.light,
           home: BlocProvider(
-            create: (_) =>
-                RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors)
-                  ..add(const RecordValueStepLoadDebtorsRequested()),
+            create: (_) => RecordValueStepBloc(
+              setup: setup,
+              loadDebtors: loadDebtors,
+              addDebtor: addDebtor,
+            )..add(const RecordValueStepLoadDebtorsRequested()),
             child: RecordValueStepPage(
               onContinue: (context, result) => continued.add(result),
             ),
@@ -529,6 +532,167 @@ void main() {
 
       expect(continueButton(tester).bottom, 844 - 300 - 16);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('with nobody yet (PrimeiraAnotacao)', () {
+    final saved = Debtor.create(id: 7, nickname: 'Ana Paula').asRight();
+
+    setUp(() {
+      when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+      when(() => addDebtor(debtor: any(named: 'debtor')))
+          .thenAnswer((_) async => Right(saved));
+    });
+
+    Finder nameField() => find.descendant(
+      of: find.byType(RecordNewPersonField),
+      matching: find.byType(TextField),
+    );
+
+    testWidgets(
+      'shows "Primeira anotação" and a name field in place of the chips',
+      (tester) async {
+        await pumpStep(tester);
+
+        expect(find.text('Primeira anotação'), findsOneWidget);
+        expect(find.text('Nova anotação'), findsNothing);
+        expect(find.text('Quem te deve?'), findsOneWidget);
+        expect(find.text('Nome da pessoa'), findsOneWidget);
+        expect(
+          find.text('Pessoa nova: entra na sua lista ao continuar.'),
+          findsOneWidget,
+        );
+        expect(newPersonChip(), findsNothing);
+        expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
+      },
+    );
+
+    testWidgets("the amount's ✓ moves on to the name", (tester) async {
+      await pumpStep(tester);
+
+      await tester.enterText(amountText(), '15000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(nameField()).focusNode!.hasFocus, isTrue);
+      expect(find.text('Digite o nome da pessoa.'), findsNothing);
+      expect(continued, isEmpty);
+    });
+
+    testWidgets(
+      '"Continuar" without a name shows the error, in red, and focuses the '
+      'name',
+      (tester) async {
+        await pumpStep(tester);
+        await tester.enterText(amountText(), '15000');
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Digite o nome da pessoa.'), findsOneWidget);
+        expect(
+          find.text('Pessoa nova: entra na sua lista ao continuar.'),
+          findsNothing,
+        );
+        expect(
+          tester.widget<Text>(find.text('Quem te deve?')).style!.color,
+          palette.perigo,
+        );
+        expect(
+          tester.widget<TextField>(nameField()).focusNode!.hasFocus,
+          isTrue,
+        );
+        verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+        expect(continued, isEmpty);
+      },
+    );
+
+    testWidgets(
+      '"Continuar" with nothing filled in shows both errors and saves nobody',
+      (tester) async {
+        await pumpStep(tester);
+
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Digite um valor maior que zero.'), findsOneWidget);
+        expect(find.text('Digite o nome da pessoa.'), findsOneWidget);
+        expect(find.text('Escolha uma pessoa.'), findsNothing);
+        verifyNever(() => addDebtor(debtor: any(named: 'debtor')));
+      },
+    );
+
+    testWidgets('"Continuar" saves the person and hands them on', (
+      tester,
+    ) async {
+      await pumpStep(tester);
+      await tester.enterText(amountText(), '15000');
+      await tester.enterText(nameField(), 'Ana Paula');
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      final added =
+          verify(() => addDebtor(debtor: captureAny(named: 'debtor')))
+                  .captured
+                  .single
+              as Debtor;
+      expect(added.nickname, 'Ana Paula');
+      expect(continued, [
+        RecordValueStepResult(
+          kind: RecordKind.theyOweMe,
+          debtor: saved,
+          amount: const Money(cents: 15000),
+        ),
+      ]);
+    });
+
+    testWidgets("the name's ✓ does the same", (tester) async {
+      await pumpStep(tester);
+      await tester.enterText(amountText(), '15000');
+      await tester.enterText(nameField(), 'Ana Paula');
+
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(continued.single.debtor, saved);
+    });
+
+    testWidgets('a name already taken goes on with whoever has it', (
+      tester,
+    ) async {
+      when(() => addDebtor(debtor: any(named: 'debtor'))).thenAnswer(
+        (_) async => const Left(DebtorNicknameAlreadyExistsFailure()),
+      );
+      await pumpStep(tester);
+      when(() => loadDebtors()).thenAnswer((_) async => Right([ana]));
+      await tester.enterText(amountText(), '15000');
+      await tester.enterText(nameField(), 'ana paula');
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(continued.single.debtor, ana);
+    });
+
+    testWidgets('a failed save says so and stays', (tester) async {
+      when(() => addDebtor(debtor: any(named: 'debtor'))).thenAnswer(
+        (_) async => const Left(DebtorNicknameAlreadyExistsFailure()),
+      );
+      await pumpStep(tester);
+      // The person who has the name can't be found either.
+      when(() => loadDebtors()).thenAnswer((_) async => const Right([]));
+      await tester.enterText(amountText(), '15000');
+      await tester.enterText(nameField(), 'Ana Paula');
+
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Não foi possível salvar. Tente de novo.'),
+        findsOneWidget,
+      );
+      expect(continued, isEmpty);
     });
   });
 }

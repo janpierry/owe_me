@@ -20,6 +20,9 @@ typedef RecordValueStepContinued = void Function(
 ///
 /// "Continuar" is always enabled. With a field missing it shows the errors,
 /// moves the focus to the first one, and stays.
+///
+/// With nobody to choose yet, it is the "Primeira anotação"
+/// (`PrimeiraAnotacao`): the person is a name to type.
 class RecordValueStepPage extends StatefulWidget {
   final RecordValueStepContinued onContinue;
 
@@ -31,10 +34,12 @@ class RecordValueStepPage extends StatefulWidget {
 
 class _RecordValueStepPageState extends State<RecordValueStepPage> {
   final _amountFocusNode = FocusNode();
+  final _newPersonFocusNode = FocusNode();
 
   @override
   void dispose() {
     _amountFocusNode.dispose();
+    _newPersonFocusNode.dispose();
     super.dispose();
   }
 
@@ -49,6 +54,8 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
   void _focusFirstError(RecordValueStepState state) {
     if (!state.amount.isValid) {
       _amountFocusNode.requestFocus();
+    } else if (state.isFirstRecord) {
+      _newPersonFocusNode.requestFocus();
     } else {
       // Only the person is missing: close the keyboard so the chips and
       // their error are in view.
@@ -65,7 +72,11 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
         final isEditing = state.mode == RecordValueStepMode.edit;
         return Scaffold(
           appBar: RecordFlowAppBar(
-            title: isEditing ? 'Editar anotação' : 'Nova anotação',
+            title: isEditing
+                ? 'Editar anotação'
+                : state.isFirstRecord
+                ? 'Primeira anotação'
+                : 'Nova anotação',
             stepper: isEditing
                 ? null
                 : RecordStepper(
@@ -79,6 +90,7 @@ class _RecordValueStepPageState extends State<RecordValueStepPage> {
                 child: RecordValueStepBody(
                   state: state,
                   amountFocusNode: _amountFocusNode,
+                  newPersonFocusNode: _newPersonFocusNode,
                 ),
               ),
               RecordFlowFooter(

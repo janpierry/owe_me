@@ -12,6 +12,7 @@ import 'package:owe_me/src/domain/entities/monetary_record.dart';
 import 'package:owe_me/src/domain/enums/owe_type.dart';
 import 'package:owe_me/src/domain/enums/payment_method.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/edit_debtor.dart';
+import 'package:owe_me/src/domain/use_cases/debtor/add_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/load_debtors.dart';
 import 'package:owe_me/src/domain/use_cases/debtor/remove_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
@@ -56,6 +57,8 @@ import 'package:owe_me/src/presentation/widgets/shared/owe_me_amount_text_form_f
 import 'package:owe_me/src/presentation/widgets/shared/new_record_fab.dart';
 
 class MockLoadDebtors extends Mock implements LoadDebtors {}
+
+class MockAddDebtor extends Mock implements AddDebtor {}
 
 class MockLoadDebtorMonetaryRecordHistory extends Mock
     implements LoadDebtorMonetaryRecordHistory {}
@@ -222,8 +225,11 @@ void main() {
         ),
       )
       ..registerFactoryParam<RecordValueStepBloc, RecordValueStepSetup, void>(
-        (setup, _) =>
-            RecordValueStepBloc(setup: setup, loadDebtors: loadDebtors),
+        (setup, _) => RecordValueStepBloc(
+          setup: setup,
+          loadDebtors: loadDebtors,
+          addDebtor: MockAddDebtor(),
+        ),
       )
       ..registerFactory<EditPersonBloc>(
         () => EditPersonBloc(
