@@ -35,11 +35,13 @@ class DebtorHistoryMonthToggled extends DebtorEvent {
   List<Object?> get props => [month];
 }
 
-class DebtorRemoveMonetaryRecordRequested extends DebtorEvent {
-  final MonetaryRecord monetaryRecord;
+/// "Desfazer" in the snackbar that confirmed [change]: a record the record
+/// flow added, edited or deleted from this page.
+class DebtorRecordChangeUndoRequested extends DebtorEvent {
+  final RecordFlowResult change;
 
-  const DebtorRemoveMonetaryRecordRequested({required this.monetaryRecord});
+  const DebtorRecordChangeUndoRequested({required this.change});
 
   @override
-  List<Object?> get props => [monetaryRecord];
+  List<Object?> get props => [change];
 }

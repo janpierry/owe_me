@@ -24,11 +24,8 @@ class DebtorBody extends StatelessWidget {
   /// "Anotar": a new record for this person.
   final VoidCallback onNewRecordPressed;
 
-  /// A tap on a record of the history, to edit it.
+  /// A tap on a record of the history, to edit or delete it.
   final ValueChanged<MonetaryRecord> onRecordTap;
-
-  /// A long press on a record of the history, to remove it.
-  final ValueChanged<MonetaryRecord> onRecordLongPress;
 
   /// "Repetições", next to "Histórico" once the person has a recurrence.
   final VoidCallback onRecurrencesPressed;
@@ -39,7 +36,6 @@ class DebtorBody extends StatelessWidget {
     required this.onEditPersonPressed,
     required this.onNewRecordPressed,
     required this.onRecordTap,
-    required this.onRecordLongPress,
     required this.onRecurrencesPressed,
   });
 
@@ -81,11 +77,7 @@ class DebtorBody extends StatelessWidget {
             child: _HistoryTitle(onRecurrencesPressed: onRecurrencesPressed),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: OweMeSpacing.s12)),
-          HistorySection(
-            nickname: debtor.nickname,
-            onRecordTap: onRecordTap,
-            onRecordLongPress: onRecordLongPress,
-          ),
+          HistorySection(nickname: debtor.nickname, onRecordTap: onRecordTap),
           SliverToBoxAdapter(
             child: SizedBox(
               height:

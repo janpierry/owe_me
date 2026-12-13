@@ -19,6 +19,7 @@ import 'package:owe_me/src/domain/use_cases/favorite_descriptions/remove_favorit
 import 'package:owe_me/src/domain/use_cases/monetary_record/add_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/edit_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/monetary_record/load_last_payment_method.dart';
+import 'package:owe_me/src/domain/use_cases/monetary_record/remove_monetary_record_and_update_debtor.dart';
 import 'package:owe_me/src/domain/use_cases/recurring_owe_record/add_recurring_owe_record.dart';
 import 'package:owe_me/src/domain/value_objects/money.dart';
 import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
@@ -43,10 +44,11 @@ part 'record_review_step_state.dart';
 ///
 /// A debt or credit also shows its description, with the favorite star; a
 /// payment shows how it was paid ("Como"), starting on the last method used
-/// (#45). The same step edits a saved record (`EditarRegistro`). The person,
-/// type and amount, and the description, are changed in the first two steps;
-/// the page opens them and reports back here. Where the step leads once
-/// saved is up to its caller (`RecordFlow`).
+/// (#45). The same step edits a saved record (`EditarRegistro`), and
+/// deletes it with "Excluir". The person, type and amount, and the
+/// description, are changed in the first two steps; the page opens them and
+/// reports back here. Where the step leads once saved or deleted is up to its
+/// caller (`RecordFlow`).
 ///
 /// A new debt or credit can also repeat every month ("Repetir", §3.7 C):
 /// it is then saved as the first record of a recurrence.
@@ -60,6 +62,8 @@ class RecordReviewStepBloc
   _addMonetaryRecordAndUpdateDebtorUseCase;
   final EditMonetaryRecordAndUpdateDebtor
   _editMonetaryRecordAndUpdateDebtorUseCase;
+  final RemoveMonetaryRecordAndUpdateDebtor
+  _removeMonetaryRecordAndUpdateDebtorUseCase;
   final LoadDebtorFavoriteDebts _loadDebtorFavoriteDebtsUseCase;
   final LoadDebtorFavoriteCredits _loadDebtorFavoriteCreditsUseCase;
   final AddFavoriteDescription _addFavoriteDescriptionUseCase;
@@ -75,6 +79,8 @@ class RecordReviewStepBloc
     required AddMonetaryRecordAndUpdateDebtor addMonetaryRecordAndUpdateDebtor,
     required EditMonetaryRecordAndUpdateDebtor
     editMonetaryRecordAndUpdateDebtor,
+    required RemoveMonetaryRecordAndUpdateDebtor
+    removeMonetaryRecordAndUpdateDebtor,
     required LoadDebtorFavoriteDebts loadDebtorFavoriteDebts,
     required LoadDebtorFavoriteCredits loadDebtorFavoriteCredits,
     required AddFavoriteDescription addFavoriteDescription,
@@ -86,6 +92,8 @@ class RecordReviewStepBloc
            addMonetaryRecordAndUpdateDebtor,
        _editMonetaryRecordAndUpdateDebtorUseCase =
            editMonetaryRecordAndUpdateDebtor,
+       _removeMonetaryRecordAndUpdateDebtorUseCase =
+           removeMonetaryRecordAndUpdateDebtor,
        _loadDebtorFavoriteDebtsUseCase = loadDebtorFavoriteDebts,
        _loadDebtorFavoriteCreditsUseCase = loadDebtorFavoriteCredits,
        _addFavoriteDescriptionUseCase = addFavoriteDescription,
@@ -111,8 +119,10 @@ class RecordReviewStepBloc
     // A second tap while the first is saving would save the text twice.
     on<RecordReviewStepStarPressed>(_toggleStar, transformer: droppable());
     on<RecordReviewStepUndoRequested>(_undo, transformer: droppable());
-    // A double tap on "Anotar" saves once (#23).
+    // A double tap on "Anotar" saves once (#23), and one on "Excluir"
+    // deletes once.
     on<RecordReviewStepSaveRequested>(_save, transformer: droppable());
+    on<RecordReviewStepDeleteRequested>(_delete, transformer: droppable());
   }
 
   /// The type of a debt or credit, which picks its favorites; null for a
@@ -400,7 +410,7 @@ class RecordReviewStepBloc
     RecordReviewStepSaveRequested event,
     Emitter<RecordReviewStepState> emit,
   ) async {
-    if (state.isSaving) return;
+    if (state.isBusy) return;
     emit(state.copyWith(saveStatus: FormStatus.loading));
 
     final record = state.record.fold((failure) => null, (record) => record);
@@ -411,48 +421,78 @@ class RecordReviewStepBloc
 
     final recordToEdit = state.setup.recordToEdit;
     final repetition = state.repetition;
-    final response = switch ((record, repetition)) {
+    final Either<Failure, RecordFlowResult> response = switch ((
+      record,
+      repetition,
+    )) {
       // The first record of a recurrence; one dated in an earlier month
       // brings the months since along.
       (OweRecord record, MonthlyRepetition(:final months))
           when state.canRepeat =>
-        await _addRecurringOweRecordUseCase(
+        (await _addRecurringOweRecordUseCase(
           firstRecord: record,
           recordDebtor: state.debtor,
           occurrences: months,
           today: _now(),
-        ),
+        )).map((debtor) => RecurrenceStarted(record: record, debtor: debtor)),
       _ => await _saveOnce(record, recordToEdit),
     };
     response.fold(
       (failure) => emit(state.copyWith(saveStatus: FormStatus.error)),
-      (updatedDebtor) => emit(
+      (result) =>
+          emit(state.copyWith(saveStatus: FormStatus.success, result: result)),
+    );
+  }
+
+  /// "Excluir": deletes the saved record, with no dialog; "Desfazer" on the
+  /// next screen puts it back (`RegistroExcluido`). What is deleted is the
+  /// record as saved, whatever was changed here.
+  FutureOr<void> _delete(
+    RecordReviewStepDeleteRequested event,
+    Emitter<RecordReviewStepState> emit,
+  ) async {
+    final recordToEdit = state.setup.recordToEdit;
+    if (recordToEdit == null || state.isBusy) return;
+    emit(state.copyWith(deleteStatus: FormStatus.loading));
+
+    final response = await _removeMonetaryRecordAndUpdateDebtorUseCase(
+      monetaryRecord: recordToEdit,
+      recordDebtor: state.debtor,
+    );
+    response.fold(
+      (failure) => emit(state.copyWith(deleteStatus: FormStatus.error)),
+      (debtor) => emit(
         state.copyWith(
-          saveStatus: FormStatus.success,
-          result: RecordFlowResult(
-            record: record,
-            debtor: updatedDebtor,
-            wasEdited: recordToEdit != null,
-          ),
+          deleteStatus: FormStatus.success,
+          result: RecordDeleted(record: recordToEdit, debtor: debtor),
         ),
       ),
     );
   }
 
-  /// Saves [record] as a new one, or over [recordToEdit].
-  Future<Either<Failure, Debtor>> _saveOnce(
+  /// Saves [record] as a new one, with the id it gets so that "Desfazer"
+  /// can delete it, or over [recordToEdit], which "Desfazer" saves back.
+  Future<Either<Failure, RecordFlowResult>> _saveOnce(
     MonetaryRecord record,
     MonetaryRecord? recordToEdit,
   ) async {
-    return recordToEdit == null
-        ? (await _addMonetaryRecordAndUpdateDebtorUseCase(
-            monetaryRecord: record,
-            recordDebtor: state.debtor,
-          )).map((added) => added.debtor)
-        : await _editMonetaryRecordAndUpdateDebtorUseCase(
-            newMonetaryRecord: record,
-            oldMonetaryRecord: recordToEdit,
-            recordDebtor: state.debtor,
-          );
+    if (recordToEdit == null) {
+      final response = await _addMonetaryRecordAndUpdateDebtorUseCase(
+        monetaryRecord: record,
+        recordDebtor: state.debtor,
+      );
+      return response.map(
+        (added) => RecordAdded(record: added.record, debtor: added.debtor),
+      );
+    }
+    final response = await _editMonetaryRecordAndUpdateDebtorUseCase(
+      newMonetaryRecord: record,
+      oldMonetaryRecord: recordToEdit,
+      recordDebtor: state.debtor,
+    );
+    return response.map(
+      (debtor) =>
+          RecordEdited(record: record, previous: recordToEdit, debtor: debtor),
+    );
   }
 }

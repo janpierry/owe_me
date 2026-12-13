@@ -19,7 +19,7 @@ final class RecordReviewStepSetup extends Equatable {
   /// The saved record being edited, or null for a new one. It is of the same
   /// family as [draft]: a debt or credit, or a payment. When set, the step
   /// saves over it: the header reads "Editar anotação", with no step
-  /// indicator, and the button "Salvar".
+  /// indicator, and the footer has "Excluir" and "Salvar alterações".
   final MonetaryRecord? recordToEdit;
 
   /// The recurrence [recordToEdit] came from, if any: the step says the

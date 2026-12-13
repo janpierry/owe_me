@@ -17,7 +17,7 @@ import 'package:owe_me/src/presentation/widgets/shared/money_text.dart';
 /// A record made by a recurrence says so in place of its type: the day, ↻
 /// and "todo mês" or "2 de 10" (§3.7 C). Payments never repeat.
 ///
-/// Tapping opens the record to edit it; a long press asks to remove it.
+/// Tapping opens the record to edit or delete it (`EditarRegistro`).
 class HistoryRecordRow extends StatelessWidget {
   final MonetaryRecord record;
 
@@ -28,7 +28,6 @@ class HistoryRecordRow extends StatelessWidget {
   final DateTime now;
 
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
 
   /// Rounds the ink of a pressed row at the corners of its card.
   final BorderRadius? borderRadius;
@@ -45,7 +44,6 @@ class HistoryRecordRow extends StatelessWidget {
     required this.record,
     required this.now,
     required this.onTap,
-    required this.onLongPress,
     this.recurrence,
     this.borderRadius,
   });
@@ -59,10 +57,8 @@ class HistoryRecordRow extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         onTapHint: 'Editar',
-        onLongPressHint: 'Excluir',
         child: InkWell(
           onTap: onTap,
-          onLongPress: onLongPress,
           borderRadius: borderRadius,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),

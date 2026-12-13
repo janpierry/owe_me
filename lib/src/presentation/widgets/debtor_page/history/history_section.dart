@@ -16,13 +16,11 @@ import 'package:owe_me/src/presentation/widgets/debtor_page/history/history_list
 class HistorySection extends StatelessWidget {
   final String nickname;
   final ValueChanged<MonetaryRecord> onRecordTap;
-  final ValueChanged<MonetaryRecord> onRecordLongPress;
 
   const HistorySection({
     super.key,
     required this.nickname,
     required this.onRecordTap,
-    required this.onRecordLongPress,
   });
 
   @override
@@ -47,7 +45,6 @@ class HistorySection extends StatelessWidget {
               ),
               now: now,
               onRecordTap: onRecordTap,
-              onRecordLongPress: onRecordLongPress,
               onMonthToggled: (month) => context.read<DebtorBloc>().add(
                 DebtorHistoryMonthToggled(month: month),
               ),

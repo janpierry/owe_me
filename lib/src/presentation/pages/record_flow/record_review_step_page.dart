@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:owe_me/src/core/presentation/design_system/neutral_colors.dart';
+import 'package:owe_me/src/core/presentation/design_system/owe_me_spacing.dart';
 import 'package:owe_me/src/core/presentation/design_system/owe_me_text_styles.dart';
 import 'package:owe_me/src/presentation/blocs/record_flow/review_step/record_review_step_bloc.dart';
 import 'package:owe_me/src/presentation/models/drafts/record_draft.dart';
@@ -18,8 +19,8 @@ import 'package:owe_me/src/presentation/widgets/recurring_records/repeat_record_
 import 'package:owe_me/src/presentation/containers/recurring_records/edit_recurring_record_container.dart';
 import 'package:owe_me/src/presentation/models/recurrence_edit_result.dart';
 
-/// Where the step leads once the record is saved.
-typedef RecordReviewStepSaved = void Function(
+/// Where the step leads once the record is saved, or deleted when editing.
+typedef RecordReviewStepDone = void Function(
   BuildContext context,
   RecordFlowResult result,
 );
@@ -31,23 +32,25 @@ typedef RecordReviewStepSaved = void Function(
 ///
 /// The rows of the card go back to the first two steps, which return here
 /// with what changed. Editing a saved record opens on this step: the header
-/// reads "Editar anotação" over the person's nickname, and the button
-/// "Salvar" (`EditarRegistro`).
+/// reads "Editar anotação" over the person's nickname, "Antes: R\$ 45,00"
+/// shows under a changed amount, and the footer has "Excluir" beside
+/// "Salvar alterações" (`EditarRegistro`). Excluir deletes at once, with no
+/// dialog: the screen it returns to offers "Desfazer".
 class RecordReviewStepPage extends StatelessWidget {
   /// The earliest day the date picker offers.
   static final DateTime firstDate = DateTime(2000);
 
-  final RecordReviewStepSaved onSaved;
+  final RecordReviewStepDone onDone;
 
-  const RecordReviewStepPage({super.key, required this.onSaved});
+  const RecordReviewStepPage({super.key, required this.onDone});
 
   void _listen(BuildContext context, RecordReviewStepState state) {
     final messenger = ScaffoldMessenger.of(context);
     final result = state.result;
-    if (state.saveStatus == FormStatus.success && result != null) {
+    if (result != null) {
       // A favorite's snackbar belongs to this step, not to where it leads.
       messenger.hideCurrentSnackBar();
-      onSaved(context, result);
+      onDone(context, result);
       return;
     }
     if (state.saveStatus == FormStatus.error) {
@@ -57,6 +60,9 @@ class RecordReviewStepPage extends StatelessWidget {
             ? 'Não foi possível salvar as alterações.'
             : 'Não foi possível anotar.',
       );
+    }
+    if (state.deleteStatus == FormStatus.error) {
+      _showSnackBar(context, 'Não foi possível excluir a anotação.');
     }
 
     final change = state.favoriteChange;
@@ -200,6 +206,7 @@ class RecordReviewStepPage extends StatelessWidget {
     return BlocConsumer<RecordReviewStepBloc, RecordReviewStepState>(
       listenWhen: (previous, current) =>
           previous.saveStatus != current.saveStatus ||
+          previous.deleteStatus != current.deleteStatus ||
           previous.favoriteChange != current.favoriteChange ||
           previous.favoriteChangeError != current.favoriteChangeError,
       listener: _listen,
@@ -229,18 +236,50 @@ class RecordReviewStepPage extends StatelessWidget {
                 ),
               ),
               RecordFlowFooter(
-                label: isEditing ? 'Salvar' : 'Anotar',
+                label: isEditing ? 'Salvar alterações' : 'Anotar',
+                shortLabel: isEditing ? 'Salvar' : null,
                 icon: isEditing ? null : Icons.check,
                 onPressed: !state.canSave
                     ? null
                     : () => context.read<RecordReviewStepBloc>().add(
                         const RecordReviewStepSaveRequested(),
                       ),
+                leading: isEditing
+                    ? _DeleteButton(
+                        onPressed: !state.canDelete
+                            ? null
+                            : () => context.read<RecordReviewStepBloc>().add(
+                                const RecordReviewStepDeleteRequested(),
+                              ),
+                      )
+                    : null,
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// "Excluir" in the footer when editing: a text button in the error color,
+/// with the trash icon (`EditarRegistro`).
+class _DeleteButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+
+  const _DeleteButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.error,
+        textStyle: OweMeTextStyles.botaoTexto,
+        padding: const EdgeInsets.symmetric(horizontal: OweMeSpacing.s12),
+      ),
+      onPressed: onPressed,
+      icon: const Icon(Icons.delete_outline, size: 20),
+      label: const Text('Excluir'),
     );
   }
 }

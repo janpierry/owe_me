@@ -18,8 +18,9 @@ class RecordReviewValueRow extends StatelessWidget {
   final RecordKind kind;
   final Money amount;
 
-  /// A line under the amount: "Saldo inteiro" when a payment settles the
-  /// balance (`AnotarResumoPagou`).
+  /// A line under the amount: "Antes: R\$ 45,00" when an edit changed it
+  /// (`EditarRegistro`), "Saldo inteiro" when a payment settles the balance
+  /// (`AnotarResumoPagou`).
   final String? note;
 
   final VoidCallback onTap;

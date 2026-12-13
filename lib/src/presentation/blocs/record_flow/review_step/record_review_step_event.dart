@@ -101,7 +101,7 @@ final class RecordReviewStepRepetitionChosen extends RecordReviewStepEvent {
   List<Object?> get props => [repetition];
 }
 
-/// "Anotar", or "Salvar" when editing.
+/// "Anotar", or "Salvar alterações" when editing.
 final class RecordReviewStepSaveRequested extends RecordReviewStepEvent {
   const RecordReviewStepSaveRequested();
 }
@@ -116,4 +116,9 @@ final class RecordReviewStepSourceRecurrenceEdited
 
   @override
   List<Object?> get props => [recurrence];
+}
+
+/// "Excluir", beside "Salvar alterações" when editing.
+final class RecordReviewStepDeleteRequested extends RecordReviewStepEvent {
+  const RecordReviewStepDeleteRequested();
 }

@@ -18,7 +18,6 @@ class HistoryList extends StatelessWidget {
   final DateTime now;
 
   final ValueChanged<MonetaryRecord> onRecordTap;
-  final ValueChanged<MonetaryRecord> onRecordLongPress;
 
   /// Expands a collapsed month, or collapses an expanded one.
   final ValueChanged<YearMonth> onMonthToggled;
@@ -31,7 +30,6 @@ class HistoryList extends StatelessWidget {
     required this.items,
     required this.now,
     required this.onRecordTap,
-    required this.onRecordLongPress,
     required this.onMonthToggled,
   });
 
@@ -67,7 +65,6 @@ class HistoryList extends StatelessWidget {
               recurrence: recurrence,
               now: now,
               onTap: () => onRecordTap(record),
-              onLongPress: () => onRecordLongPress(record),
               borderRadius: inkRadius,
             ),
           ),
