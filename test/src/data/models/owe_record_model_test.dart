@@ -119,6 +119,33 @@ void main() {
         expect(model, isNot(equals(second)));
       },
     );
+
+    test('When two models have different [recurrenceId] or [recurrencePeriod], they should not be equal', () {
+      OweRecordModel withLink({int? recurrenceId, String? recurrencePeriod}) {
+        return OweRecordModel(
+          id: id,
+          debtorId: debtorId,
+          amountInCents: amountInCents,
+          description: description,
+          date: date,
+          oweType: oweType,
+          recurrenceId: recurrenceId,
+          recurrencePeriod: recurrencePeriod,
+        );
+      }
+
+      final linked = withLink(recurrenceId: 7, recurrencePeriod: '2026-03');
+
+      expect(model, isNot(equals(linked)));
+      expect(
+        linked,
+        isNot(equals(withLink(recurrenceId: 8, recurrencePeriod: '2026-03'))),
+      );
+      expect(
+        linked,
+        isNot(equals(withLink(recurrenceId: 7, recurrencePeriod: '2026-04'))),
+      );
+    });
   });
 
   group('fromMap tests', () {
@@ -130,9 +157,29 @@ void main() {
         'description': description,
         'date': date,
         'owe_type': 'debt',
+        'recurrence_id': null,
+        'recurrence_period': null,
       };
       final result = OweRecordModel.fromMap(map);
       expect(result, equals(model));
+    });
+
+    test('should read the recurrence link', () {
+      final map = {
+        'id': id,
+        'debtor_id': debtorId,
+        'amount_in_cents': amountInCents,
+        'description': description,
+        'date': date,
+        'owe_type': 'debt',
+        'recurrence_id': 7,
+        'recurrence_period': '2026-03',
+      };
+
+      final result = OweRecordModel.fromMap(map);
+
+      expect(result.recurrenceId, 7);
+      expect(result.recurrencePeriod, '2026-03');
     });
   });
 
@@ -145,8 +192,26 @@ void main() {
         'description': description,
         'date': date,
         'owe_type': 'debt',
+        'recurrence_id': null,
+        'recurrence_period': null,
       };
       expect(model.toMap(), equals(expectedMap));
+    });
+
+    test('should write the recurrence link', () {
+      final linked = OweRecordModel(
+        id: id,
+        debtorId: debtorId,
+        amountInCents: amountInCents,
+        description: description,
+        date: date,
+        oweType: oweType,
+        recurrenceId: 7,
+        recurrencePeriod: '2026-03',
+      );
+
+      expect(linked.toMap()['recurrence_id'], 7);
+      expect(linked.toMap()['recurrence_period'], '2026-03');
     });
   });
 }

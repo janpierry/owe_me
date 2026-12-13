@@ -72,7 +72,11 @@ class MonetaryRecordDataSourceImpl implements MonetaryRecordDataSource {
     final db = await _oweMeDatabase.database;
 
     await db.transaction((txn) async {
-      final dataMap = monetaryRecordModel.toMap();
+      // Editing a record never changes which recurrence month it stands for,
+      // so the link set when it was created is left as stored.
+      final dataMap = monetaryRecordModel.toMap()
+        ..remove('recurrence_id')
+        ..remove('recurrence_period');
 
       // Update monetary record
       await txn.update(

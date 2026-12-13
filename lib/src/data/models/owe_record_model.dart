@@ -3,6 +3,10 @@ part of 'monetary_record_model.dart';
 class OweRecordModel extends MonetaryRecordModel {
   final String? description;
   final String oweType;
+  final int? recurrenceId;
+
+  /// The recurrence month, stored as `YYYY-MM`.
+  final String? recurrencePeriod;
 
   const OweRecordModel({
     required super.id,
@@ -11,6 +15,8 @@ class OweRecordModel extends MonetaryRecordModel {
     required super.date,
     required this.description,
     required this.oweType,
+    this.recurrenceId,
+    this.recurrencePeriod,
   });
 
   static const table = 'owe_records';
@@ -26,6 +32,8 @@ class OweRecordModel extends MonetaryRecordModel {
       description: map['description'],
       date: map['date'],
       oweType: map['owe_type'],
+      recurrenceId: map['recurrence_id'],
+      recurrencePeriod: map['recurrence_period'],
     );
   }
 
@@ -38,9 +46,12 @@ class OweRecordModel extends MonetaryRecordModel {
       'description': description,
       'date': date,
       'owe_type': oweType,
+      'recurrence_id': recurrenceId,
+      'recurrence_period': recurrencePeriod,
     };
   }
 
   @override
-  List<Object?> get props => super.props + [description, oweType];
+  List<Object?> get props =>
+      super.props + [description, oweType, recurrenceId, recurrencePeriod];
 }
