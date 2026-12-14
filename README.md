@@ -1,8 +1,10 @@
-<img src="screenshots/app-icon.png" alt="OweMe app icon" width="88" align="right"/>
+<p align="center">
+  <img src="screenshots/app-icon.png" alt="OweMe app icon" width="104"/>
+</p>
 
-# OweMe
+<h1 align="center">OweMe</h1>
 
-**A Flutter app to track personal debts, credits, and payments.**
+<p align="center"><strong>A Flutter app to track personal debts, credits, and payments.</strong></p>
 
 ---
 
