@@ -1,3 +1,5 @@
+<img src="screenshots/app-icon.png" alt="OweMe app icon" width="88" align="right"/>
+
 # OweMe
 
 **A Flutter app to track personal debts, credits, and payments.**
@@ -24,7 +26,7 @@
 
 The main goal of this project, though, was to explore mobile app architecture, state management, and local data persistence in a more structured and hands-on way.
 
-It’s still in development, but it already covers the basic functionality I had in mind.
+Today I use it every day on my own phone. Version 2.0.0 is a full redesign, planned in a written [design proposal](docs/design/proposta.md) before any code changed. The app is in Brazilian Portuguese.
 
 ---
 
@@ -57,29 +59,38 @@ It’s still in development, but it already covers the basic functionality I had
 
 ## 🖼️ Screenshots
 
-> These show the MVP (1.0.0). Version 2.0.0 redesigned every screen; the proposal and
-> its artboards are in [`docs/design/`](docs/design/).
-
 <details open>
-  <summary><strong>Home Page & Debtor Page</strong></summary>
-  <img src="screenshots/home-page-screenshot.jpeg" alt="Home Page" width="200"/>
-  <img src="screenshots/debtor-page-screenshot.jpeg" alt="Debtor Page" width="200"/>
+  <summary><strong>Home & Person Page</strong></summary>
+  <img src="screenshots/2.0.0/home.jpg" alt="Home: what people owe you and what you owe, and the list of people" width="200"/>
+  <img src="screenshots/2.0.0/person.jpg" alt="Person page: the balance and the history by month, with a monthly recurrence" width="200"/>
 </details>
 
 <details open>
-  <summary><strong>New Debt Record Flow</strong></summary>
-  <img src="screenshots/new_debt_record/new-debt-debtor-selection.jpeg" alt="New Debt Debtor Selection" width="150"/>
-  <img src="screenshots/new_debt_record/new-debt-amount-step.jpeg" alt="New Debt Amount Step" width="150"/>
-  <img src="screenshots/new_debt_record/new-debt-description-step.jpeg" alt="New Debt Description Step" width="150"/>
-  <img src="screenshots/new_debt_record/new-debt-date-step.jpeg" alt="New Debt Date Step" width="150"/>
-  <img src="screenshots/new_debt_record/new-debt-info-review.jpeg" alt="New Debt Info Review" width="150"/>
+  <summary><strong>New Record, in Three Steps</strong></summary>
+  <img src="screenshots/2.0.0/step-1-value.jpg" alt="Step 1: type, amount and person" width="160"/>
+  <img src="screenshots/2.0.0/step-2-description.jpg" alt="Step 2: description and favorites" width="160"/>
+  <img src="screenshots/2.0.0/step-3-review.jpg" alt="Step 3: review, with the balance before and after" width="160"/>
+  <img src="screenshots/2.0.0/repeat.jpg" alt="Repeating a record every month" width="160"/>
 </details>
 
 <details open>
-  <summary><strong>New Payment Record Flow</strong></summary>
-  <img src="screenshots/new_payment_record/new-payment-debtor-selection.jpeg" alt="New Payment Debtor Selection" width="150"/>
-  <img src="screenshots/new_payment_record/new-payment.jpeg" alt="New Payment" width="150"/>
-  <img src="screenshots/new_payment_record/new-payment-info-review.jpeg" alt="New Payment Info Review" width="150"/>
+  <summary><strong>Dark Mode</strong></summary>
+  <img src="screenshots/2.0.0/home-dark.jpg" alt="Home in dark mode" width="200"/>
+  <img src="screenshots/2.0.0/person-dark.jpg" alt="Person page in dark mode" width="200"/>
+</details>
+
+<details>
+  <summary><strong>1.0.0 (MVP), for comparison</strong></summary>
+  <img src="screenshots/1.0.0/home-page-screenshot.jpeg" alt="MVP Home Page" width="150"/>
+  <img src="screenshots/1.0.0/debtor-page-screenshot.jpeg" alt="MVP Debtor Page" width="150"/>
+  <img src="screenshots/1.0.0/new_debt_record/new-debt-debtor-selection.jpeg" alt="MVP New Debt Debtor Selection" width="150"/>
+  <img src="screenshots/1.0.0/new_debt_record/new-debt-amount-step.jpeg" alt="MVP New Debt Amount Step" width="150"/>
+  <img src="screenshots/1.0.0/new_debt_record/new-debt-description-step.jpeg" alt="MVP New Debt Description Step" width="150"/>
+  <img src="screenshots/1.0.0/new_debt_record/new-debt-date-step.jpeg" alt="MVP New Debt Date Step" width="150"/>
+  <img src="screenshots/1.0.0/new_debt_record/new-debt-info-review.jpeg" alt="MVP New Debt Info Review" width="150"/>
+  <img src="screenshots/1.0.0/new_payment_record/new-payment-debtor-selection.jpeg" alt="MVP New Payment Debtor Selection" width="150"/>
+  <img src="screenshots/1.0.0/new_payment_record/new-payment.jpeg" alt="MVP New Payment" width="150"/>
+  <img src="screenshots/1.0.0/new_payment_record/new-payment-info-review.jpeg" alt="MVP New Payment Info Review" width="150"/>
 </details>
 
 ---
@@ -90,13 +101,15 @@ OweMe follows **Clean Architecture** combined with the **BLoC pattern** to ensur
 
 ### Layers Overview
 - **Presentation**: UI components (pages, widgets), BLoCs for state management, drafts, and mappers.
-- **Domain**: Core business logic with use cases, entities, and repository interfaces.
+- **Domain**: Core business logic with use cases, entities, value objects, validation rules, and repository interfaces.
 - **Data**: Repositories, data sources, models, and adapters that handle persistence.
+- **Core**: What the layers share, such as the failure types and the design system (light and dark themes).
 
 ### Application Flow
 User interaction begins in the **presentation layer**, where widgets communicate with BLoCs through events and states.  
 BLoCs handle business logic by invoking **use cases** in the **domain layer**.  
 The **domain** remains independent, defining repository interfaces that the **data layer** implements to keep dependencies pointing inward, following the Dependency Inversion principle.  
+Errors travel as values (`Either<Failure, T>`), never as exceptions past the data layer.  
 Finally, the **data layer** interacts with the local database using `sqflite`, and in the future, will integrate with remote APIs.
 
 ### Architecture Diagram
@@ -107,9 +120,12 @@ Finally, the **data layer** interacts with the local database using `sqflite`, a
 ### Tech Stack
 - **Architecture**: Clean Architecture (presentation, domain, data)
 - **State Management**: `flutter_bloc`
-- **Local Database**: `sqflite`
+- **Local Database**: `sqflite`, with versioned schema upgrades
 - **Dependency Injection**: `get_it`
-- **Unit Testing**: `flutter_test`, `mocktail`
+- **Functional Errors & Value Objects**: `dartz` (`Either`), `equatable`
+- **Formatting**: `intl` (Brazilian currency and dates)
+- **Testing**: `flutter_test`, `mocktail`: 1,200+ unit, BLoC, and widget tests across every layer
+- **App Icon**: drawn in code, platform icons generated with `flutter_launcher_icons`
 - **Framework**: Flutter
 - **Language**: Dart
 
@@ -118,37 +134,41 @@ Finally, the **data layer** interacts with the local database using `sqflite`, a
 ```bash
 lib/
 │
-├── src/                     # Source code directory
-│   ├── app/                 # Application setup and core components
-│   │   ├── di/              # Dependency injection configuration
-│   │   ├── app.dart         # Main application widget
-│   │   └── bootstrap.dart   # Application bootstrapping logic
-│   ├── core/                # Core utilities
-│   │   ├── error/           # Failures and exceptions
-│   │   └── presentation/    # Design system, ui formatters, etc.
-│   ├── data/                # Data layer
-│   │   ├── adapters/        # Entity <-> Model conversion
-│   │   ├── data_sources/    # Data sources (e.g., APIs, databases)
-│   │   ├── models/          # Data models
-│   │   └── repositories/    # Concrete repository implementations
-│   ├── domain/              # Domain Layer
-│   │   ├── entities/        # Core business entities
-│   │   ├── enums/           # Enums for the domain
-│   │   ├── repositories/    # Repository interfaces
-│   │   ├── use_cases/       # Business logic use cases
-│   │   ├── validation/      # Validation rules and their failures
-│   │   └── value_objects/   # Money, amounts, recurrence rules
-│   └── presentation/        # Presentation layer (UI)
-│       ├── blocs/           # BLoC (Business Logic Component) classes
-│       ├── containers/      # Page containers
-│       ├── models/          # Drafts and other UI models
-│       ├── navigation/      # The record flow's routes
-│       ├── pages/           # Application pages/screens
-│       └── widgets/         # UI widgets
-└── main.dart                # Application's entry point
+├── src/                          # Source code directory
+│   ├── app/                      # Application setup
+│   │   ├── di/                   # Dependency injection, one file per feature
+│   │   ├── app.dart              # Main application widget
+│   │   ├── bootstrap.dart        # Application bootstrapping logic
+│   │   └── recurring_records_scheduler.dart  # Creates due monthly records on start and resume
+│   ├── core/                     # Shared by every layer
+│   │   ├── error/                # Failures
+│   │   └── presentation/         # Design system, formatters, extensions
+│   ├── data/                     # Data layer
+│   │   ├── adapters/             # Entity <-> Model conversion
+│   │   ├── data_sources/         # The database and its versioned schema
+│   │   ├── models/               # Data models
+│   │   └── repositories/         # Concrete repository implementations
+│   ├── domain/                   # Domain layer
+│   │   ├── entities/             # Core business entities
+│   │   ├── enums/                # Enums for the domain
+│   │   ├── failures/             # Domain failures
+│   │   ├── repositories/         # Repository interfaces
+│   │   ├── use_cases/            # Business logic use cases
+│   │   ├── validation/           # Validation rules and their failures
+│   │   └── value_objects/        # Money, amounts, recurrence rules
+│   └── presentation/             # Presentation layer (UI)
+│       ├── blocs/                # BLoC (Business Logic Component) classes
+│       ├── containers/           # Provide each page its BLoC
+│       ├── models/               # Drafts and other UI models
+│       ├── navigation/           # The record flow's routes
+│       ├── notifiers/            # Tells open screens about records created in the background
+│       ├── pages/                # Application pages/screens
+│       ├── validation_mappers/   # Failure -> Portuguese message
+│       └── widgets/              # UI widgets
+└── main.dart                     # Application's entry point
 ```
 
-This layout helps organize the code and keep responsibilities separate.
+The tests mirror this layout under `test/src/`. The design proposal and the app icon's source live in [`docs/design/`](docs/design/).
 
 ---
 
@@ -158,7 +178,7 @@ This layout helps organize the code and keep responsibilities separate.
 
 ### Prerequisites
 
-- Flutter SDK (3.x or higher)
+- Flutter 3.47 or newer (Dart 3.13)
 - Android Studio or VSCode
 - A connected device or emulator
 
@@ -176,11 +196,25 @@ flutter pub get
 flutter run
 ```
 
+### Run the Tests
+
+```bash
+flutter test
+flutter analyze
+```
+
 ### Upgrading from 1.0.0
 
 Install 2.0.0 over 1.0.0 without uninstalling it: on first launch the app upgrades
 the database in place (it adds what monthly recurrences need) and keeps every
 person, record, payment and favorite. Uninstalling first would delete the data.
+
+### Regenerating the App Icon
+
+```bash
+python3 docs/design/icone/gen_icon.py   # draws the icon and its 1024 px masters (needs Google Chrome)
+dart run flutter_launcher_icons         # turns them into the iOS and Android icons
+```
 
 ---
 
@@ -194,6 +228,13 @@ Although I was already familiar with Clean Architecture and BLoC, this was my fi
 
 It was a great learning experience and gave me more confidence working with local storage in Flutter.
 
+Version 2.0.0 brought new challenges:
+
+- **Changing a database that already holds real data.** The redesign added monthly recurrences, which needed new tables and columns. Each schema change is now a versioned, additive upgrade step, checked by installing the previous version, adding data, and installing the new one over it.
+- **Keeping entities always valid.** Entities with validated fields are only built through factories that return `Either<Failure, T>`, and the same validation rules power the live validation in the forms.
+- **Designing before coding.** The redesign started as a written proposal with its own design tokens, turned into a light and dark design system, and was delivered as a series of small issues and pull requests.
+- **Testing every layer**, presentation included: BLoCs through their streams, and pages and widgets with widget tests.
+
 ---
 
 ## 🛠️ Current Status & Roadmap
@@ -205,11 +246,17 @@ It was a great learning experience and gave me more confidence working with loca
   with favorite descriptions and undo
 - Monthly recurring records
 - Balances, totals and each person's history by month
+- Its own app icon, with the dark and tinted variants of iOS 18
+
+Each version is listed in the [releases](https://github.com/janpierry/owe_me/releases).
 
 ---
 
 ### 🔧 Next Steps:
-- [ ] Add error handling
+- [ ] Add error handling: map database errors to specific failures
+- [ ] Add an "Eu paguei" record type, for paying back what I owe ([#53](https://github.com/janpierry/owe_me/issues/53))
+- [ ] Validate text length live as you type ([#20](https://github.com/janpierry/owe_me/issues/20))
+- [ ] Support more languages ([#36](https://github.com/janpierry/owe_me/issues/36))
 
 ---
 
