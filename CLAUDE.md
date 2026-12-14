@@ -102,6 +102,12 @@ lib/src/
   errors and delete), text from the `OweMeTextStyles` tokens, spacing and radii
   from `OweMeSpacing` and `OweMeRadii`; never hardcode a color. Amounts use
   `MoneyText`, people `PersonAvatar`, record types `RecordKind`.
+- **App icon:** drawn by `docs/design/icone/gen_icon.py`, which writes the SVGs and
+  1024 px masters to `assets/icon/`; `dart run flutter_launcher_icons` (config in
+  `flutter_launcher_icons.yaml`) then generates the iOS and Android files. After
+  regenerating, revert the tool's change to
+  `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` in
+  `ios/Runner.xcodeproj/project.pbxproj` (a known bug: it must stay `YES`).
 - **Persistence:** `sqflite`. `data/models/` `Model` base class with `toMap()` /
   `tableName`; `adapters/` convert between models and domain entities. The schema
   and its versioned upgrade steps live in `OweMeSchema`.
