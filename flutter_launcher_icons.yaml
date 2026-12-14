@@ -1,0 +1,18 @@
+# App icon. The masters in assets/icon/ come from docs/design/icone/gen_icon.py;
+# regenerate the platform files with `dart run flutter_launcher_icons`.
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+
+  android: true
+  adaptive_icon_background: "#1D1B18"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  # The foreground master already keeps the mark inside the safe circle.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#1D1B18"
+  image_path_ios_dark_transparent: "assets/icon/app_icon_dark.png"
+  image_path_ios_tinted_grayscale: "assets/icon/app_icon_tinted.png"
+  desaturate_tinted_to_grayscale_ios: true

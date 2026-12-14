@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  
+  <g transform="translate(524.2 513.3) skewX(-14) scale(0.8776) translate(-156.3 -53.1)"
+     fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="74">
+    <mask id="gap" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000">
+      <rect x="-3000" y="-3000" width="6000" height="6000" fill="white"/>
+      <path transform="translate(-481.6 -390.4)" stroke="black" stroke-width="114" d="M 616 702 L 616 560 M 616 560 C 620 482, 668 448, 708 448 C 748 448, 758 488, 758 540 L 758 702"/>
+    </mask>
+    <path stroke="#6BCB8B" d="M 114 -101 C 168 -110, 226 -108, 240 -132 C 247 -144, 250 -168, 250 -192 L 250 -240"/>
+    <ellipse cx="0" cy="0" rx="148.8" ry="156.0" stroke="#F3F0EA" mask="url(#gap)"/>
+    <path transform="translate(-481.6 -390.4)" stroke="#F3F0EA" d="M 616 702 L 616 560 M 616 560 C 620 482, 668 448, 708 448 C 748 448, 758 488, 758 540 L 758 702 M 758 560 C 762 482, 810 448, 850 448 C 890 448, 900 488, 900 540"/>
+    <path stroke="#FB923C" d="M 418.4 149.6 L 418.4 347.6"/>
+  </g>
+  <path d="M707.8 300.9 L673.4 243.5 L615.9 277.9" fill="none" stroke="#6BCB8B" stroke-width="64.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M653.1 723.1 L687.6 780.5 L745.0 746.1" fill="none" stroke="#FB923C" stroke-width="64.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
