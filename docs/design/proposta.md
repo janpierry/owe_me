@@ -656,6 +656,16 @@ Valores em lista usam **algarismos tabulares** (todos os dígitos com a mesma la
 - **Snackbar com Desfazer.**
 - **Ícones** (`Icons.*`): `north_east`, `south_west`, `check_circle_outline`, `edit`, `person_add_alt`, `close`, `search`, `star`/`star_border`, `calendar_today`, `delete_outline`, `error_outline`, `refresh`, `menu_book`, `chevron_right`, `expand_more`, e na rodada 3 `content_copy`, `check`, `repeat`, `remove`, `add`.
 
+### 4.5 Ícone do app (#90)
+
+Um "Om" em itálico (14°), no fundo `tinta` (#1D1B18). Do O branco sai uma seta verde que sobe ("Me deve"), e o m branco termina numa seta laranja que desce ("Eu devo"): são as cores `aFavor` e `contra` do tema escuro. O M fica embaixo e à direita, cruzando de leve o O, com um recorte da cor do fundo onde passa por cima dele. O O é 20% maior que o m, para ser a letra principal.
+
+Saiu de 10 rodadas de propostas. Ficaram para trás o M dentro do O (lembra a Motorola), a versão de uma cor só (sem o verde, a seta saindo do O lembra o ♂) e o O sem o M (pequeno, lê-se "Oi").
+
+- **Fonte:** `docs/design/icone/gen_icon.py` desenha os SVGs e gera os PNGs de 1024 px em `assets/icon/`; depois, `dart run flutter_launcher_icons` (configurado em `flutter_launcher_icons.yaml`) gera os arquivos de iOS e Android.
+- **Android:** ícone adaptativo, com fundo `tinta` e a marca dentro do círculo seguro; nos ícones temáticos (Android 13+), uma versão de uma cor só.
+- **iOS 18:** versões para a tela de início escura (fundo transparente) e tingida (em tons de cinza).
+
 ---
 
 ## 5. Tela a tela
